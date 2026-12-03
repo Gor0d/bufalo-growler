@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/*
+ * Tokens PROVISÓRIOS — docs/DESIGN-SYSTEM.md ainda não existe neste repositório.
+ * Quando o design system oficial chegar, substituir somente este bloco @theme.
+ */
+@theme {
+  --color-paper: #f2f0eb;
+  --color-paper-deep: #e8e5de;
+  --color-ink: #1c1a17;
+  --color-ink-muted: #5f5a52;
+  --color-line: #d6d1c7;
+  --color-ok: #2f6b3f;
+  --color-warn: #8a5a00;
+  --color-error: #a3261d;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+input[type="range"] {
+  accent-color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

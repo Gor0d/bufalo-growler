@@ -1,0 +1,50 @@
+# Roadmap
+
+Legenda: ✅ feito e testado · 🟡 parcial · ⬜ não iniciado · 🎭 simulado por definição
+
+## Sprint 01 — prova técnica: modelo 3D, materiais, UV e gravação em tempo real · ✅ aguardando aprovação
+
+Rota: `/lab/garca-500`
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Modelo procedural da Garça (corpo, boca, vedação, tampa) com medidas oficiais 254 × 70 mm | ✅ | `garca-500.test.ts` |
+| Malhas separadas (body, mouth, seal, lid, handle) | ✅ | `GarcaModel.tsx` |
+| UV métrico (mm) e normais analíticas | ✅ | `lathe.test.ts` |
+| PBR: pintura fosca com grão, inox exposto, PP, silicone | ✅ | screenshots |
+| Iluminação de estúdio local e sombra de contato | ✅ | screenshots |
+| Gravação como alteração do material (aço exposto / escurecido, rebaixo por bump) | ✅ | screenshots, `materials.test.ts` |
+| Texto em tempo real, acompanhando a curvatura | ✅ | E2E "texto atualiza…" |
+| Posição padrão oficial (acima do logo, vertical, de baixo para cima) | ✅ | `engraving.test.ts` |
+| Área útil e zona protegida do logo (validação + recorte no renderer) | ✅ | unit + E2E |
+| Troca de cor sem reload | ✅ | E2E com amostragem de pixels |
+| Rotação 360° por mouse, toque e teclado; zoom limitado; vistas predefinidas | ✅ | E2E |
+| Enquadramento responsivo (desktop e mobile) | ✅ | screenshots 1440 px e Pixel 7 |
+| Carregamento sob demanda do 3D; renderização sob demanda | ✅ | inicial 216 KB gzip |
+| Fallback 2D sem WebGL (mesmo perfil e mesma máscara, projeção cilíndrica) | ✅ | E2E `?render=2d` |
+| Configuração reproduzível após reload | ✅ | E2E |
+| prefers-reduced-motion (vistas sem animação) | ✅ | código; sem E2E dedicado |
+| Alça de silicone | 🟡 | forma ilustrativa; falta referência do acessório |
+| Logotipo original | 🟡 | placeholder tipográfico; falta o vetor oficial |
+| Britannic Bold | 🟡 | fonte licenciada não embarcada; prévia aproximada |
+
+Limitações conhecidas:
+- Medidas do ombro, gargalo e tampa são estimadas (ver `PRODUCT-GARCA-500.md`).
+- Testes visuais rodam com WebGL por software; falta conferir em GPU real (iOS Safari, Android Chrome).
+- LCP ainda não medido com condições de teste definidas.
+- `docs/DESIGN-SYSTEM.md` não existe; a UI usa tokens provisórios.
+
+## Sprint 02 — editor de arte · ⬜
+Upload PNG/JPEG com validação (tipo, tamanho, conteúdo, resolução), conversão monocromática, contraste,
+redimensionar/rotacionar com proporção, desfazer/refazer, exportação de prévia, JPEG P&B e SVG vetorial
+(potrace ou similar), sem sobrescrever o original. SVG de usuário não é executado.
+
+## Sprint 03 — jornada comercial `/personalizar/garca-500` · ⬜
+Cor → personalização → editor → 3D → revisão → aprovação → ficha técnica → checkout 🎭 (simulado, sem pedido real).
+
+## Sprint 04 — experiência NFC `/connect/[publicId]` · ⬜
+IDs públicos aleatórios, passaporte digital, conservação, garantia 🎭, mensagem de presente, contato em caso de
+perda, eventos anônimos. Sem dados privados na URL. NTAG213 não é anticlonagem.
+
+## Sprint 05 — persistência e qualidade · ⬜
+Supabase com modo demo sem credenciais, LCP medido, auditoria WCAG 2.2 AA, testes em dispositivos reais.

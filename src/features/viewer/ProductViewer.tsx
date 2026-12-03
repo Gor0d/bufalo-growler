@@ -1,0 +1,138 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { Component, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import type { EngravingConfig } from "@/features/engraving/schema";
+import { useEngravingSurface } from "@/features/engraving/useEngravingSurface";
+import { getVariant } from "@/features/product/garca-500";
+import type { ProductDefinition } from "@/features/product/types";
+import { Fallback2D } from "./Fallback2D";
+import { VIEW_PRESETS, useViewerStore } from "./viewerStore";
+import { detectWebGL } from "./webgl";
+
+const ViewerCanvas = dynamic(() => import("./ViewerCanvas"), {
+  ssr: false,
+  loading: () => <ViewerSkeleton />,
+});
+
+function ViewerSkeleton() {
+  return (
+    <div className="flex h-full w-full items-center justify-center" aria-hidden>
+      <div className="h-[62%] w-[17%] min-w-16 animate-pulse rounded-t-[40%] rounded-b-xl bg-ink/5 motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+type Support = "pending" | "webgl" | "none";
+let cachedSupport: Support | null = null;
+function readSupport(): Support {
+  if (cachedSupport) return cachedSupport;
+  const forced2d = new URLSearchParams(window.location.search).get("render") === "2d";
+  cachedSupport = !forced2d && detectWebGL() ? "webgl" : "none";
+  return cachedSupport;
+}
+const noopSubscribe = () => () => {};
+
+class CanvasErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch(error: unknown) {
+    console.warn("[viewer] falha no WebGL, usando prévia 2D", error);
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+export interface ProductViewerProps {
+  product: ProductDefinition;
+  config: EngravingConfig;
+  className?: string;
+}
+
+/**
+ * Viewer reutilizável de garrafas: 3D quando há WebGL, prévia 2D fiel (mesmo perfil e mesma
+ * máscara de gravação) quando não há, ou quando o contexto WebGL é perdido.
+ */
+export function ProductViewer({ product, config, className }: ProductViewerProps) {
+  const support = useSyncExternalStore(noopSubscribe, readSupport, () => "pending" as Support);
+  const [contextLost, setContextLost] = useState(false);
+  const { surface, version } = useEngravingSurface(product, config);
+  const showGuides = useViewerStore((s) => s.showGuides);
+  const showHandle = useViewerStore((s) => s.showHandle);
+  const setView = useViewerStore((s) => s.setView);
+  const requestNudge = useViewerStore((s) => s.requestNudge);
+  const variant = getVariant(product, config.variantId);
+
+  const fallback = (reason: string) => (
+    <Fallback2D
+      product={product}
+      variant={variant}
+      surface={surface}
+      surfaceVersion={version}
+      engravingMaterial={config.engravingMaterial}
+      reason={reason}
+    />
+  );
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const map: Record<string, () => void> = {
+      ArrowLeft: () => requestNudge({ azimuthDeg: -20 }),
+      ArrowRight: () => requestNudge({ azimuthDeg: 20 }),
+      ArrowUp: () => requestNudge({ polarDeg: -10 }),
+      ArrowDown: () => requestNudge({ polarDeg: 10 }),
+      "+": () => requestNudge({ zoom: 0.85 }),
+      "=": () => requestNudge({ zoom: 0.85 }),
+      "-": () => requestNudge({ zoom: 1.18 }),
+    };
+    const digit = Number(e.key);
+    const action = map[e.key] ?? (digit >= 1 && digit <= VIEW_PRESETS.length ? () => setView(VIEW_PRESETS[digit - 1]!.id) : undefined);
+    if (action) {
+      e.preventDefault();
+      action();
+    }
+  };
+
+  let content: ReactNode;
+  if (support === "pending" || !surface) content = <ViewerSkeleton />;
+  else if (support === "none") content = fallback("Prévia 2D: este navegador não oferece WebGL.");
+  else if (contextLost) content = fallback("Prévia 2D: o contexto gráfico foi perdido.");
+  else
+    content = (
+      <CanvasErrorBoundary fallback={fallback("Prévia 2D: o 3D não pôde ser iniciado.")}>
+        <ViewerCanvas
+          product={product}
+          variant={variant}
+          surface={surface}
+          surfaceVersion={version}
+          engravingMaterial={config.engravingMaterial}
+          engravingCenterYMm={config.position.yMm}
+          showGuides={showGuides}
+          showHandle={showHandle}
+          onContextLost={() => setContextLost(true)}
+        />
+      </CanvasErrorBoundary>
+    );
+
+  return (
+    <div
+      className={`relative outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className ?? ""}`}
+      tabIndex={0}
+      role="group"
+      aria-roledescription="visualizador 3D"
+      aria-label={`${product.name}, cor ${variant.name}`}
+      aria-describedby="viewer-help"
+      onKeyDown={onKeyDown}
+      data-testid="product-viewer"
+      data-render-mode={support === "webgl" && !contextLost ? "3d" : support === "pending" ? "pending" : "2d"}
+    >
+      {content}
+      <p id="viewer-help" className="sr-only">
+        Arraste para girar, use a roda do mouse ou o gesto de pinça para aproximar. Pelo teclado: setas giram, mais e menos
+        aproximam, números de 1 a {VIEW_PRESETS.length} escolhem vistas.
+      </p>
+    </div>
+  );
+}
