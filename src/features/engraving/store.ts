@@ -36,6 +36,8 @@ export interface EngravingState {
   resizeImage: (id: string, widthMm: number) => void;
   removeElement: (id: string) => void;
   resetPlacement: (id: string) => void;
+  /** Cliente aprovou a arte como está (qualquer edição posterior volta para rascunho). */
+  approve: () => void;
   beginGesture: () => void;
   endGesture: () => void;
   undo: () => void;
@@ -87,6 +89,7 @@ export const useEngravingStore = create<EngravingState>()(
         lastEdit: null,
         gesture: false,
 
+        approve: () => set((s) => ({ config: { ...s.config, approvalStatus: "approved" }, lastEdit: null })),
         beginGesture: () => set({ gesture: true, lastEdit: null }),
         endGesture: () => set({ gesture: false, lastEdit: null }),
         select: (selectedId) => set({ selectedId, lastEdit: null }),

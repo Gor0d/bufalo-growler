@@ -11,8 +11,8 @@ import { GARCA_500, getVariant } from "@/features/product/garca-500";
 import { ProductViewer } from "@/features/viewer/ProductViewer";
 import type { SurfaceInteraction } from "@/features/viewer/useSurfaceDrag";
 import { VIEW_PRESETS, useViewerStore } from "@/features/viewer/viewerStore";
-import { ElementEditor } from "./ElementEditor";
-import { ElementList } from "./ElementList";
+import { ElementEditor } from "@/features/editor/ElementEditor";
+import { ElementList } from "@/features/editor/ElementList";
 
 const product = GARCA_500;
 

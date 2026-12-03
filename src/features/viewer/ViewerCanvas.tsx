@@ -8,6 +8,7 @@ import type { ProductDefinition, ProductVariant } from "@/features/product/types
 import { CameraRig } from "./CameraRig";
 import { SCENE_SCALE } from "./framing";
 import { GarcaModel } from "./GarcaModel";
+import { Snapshotter } from "./Snapshotter";
 import { Studio } from "./Studio";
 import type { SurfaceInteraction } from "./useSurfaceDrag";
 
@@ -62,6 +63,7 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
         engravingCenterY={props.engravingCenterYMm * SCENE_SCALE}
         circumferenceMm={props.surface.mapping.circumferenceMm}
       />
+      <Snapshotter heightUnits={heightUnits} widthUnits={widthUnits} />
     </Canvas>
   );
 }

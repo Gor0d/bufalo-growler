@@ -26,6 +26,12 @@ export const VIEW_PRESETS: ViewPreset[] = [
   { id: "detail", label: "Detalhe", azimuthDeg: 0, polarDeg: 88, distanceFactor: 0.56, target: "engraving" },
 ];
 
+export interface ViewSnapshot {
+  id: ViewId;
+  label: string;
+  dataUrl: string;
+}
+
 interface ViewerState {
   view: ViewId;
   /** Incrementa para reaplicar a mesma vista depois que o usuário girou manualmente. */
@@ -36,6 +42,11 @@ interface ViewerState {
   nudge: { id: number; azimuthDeg: number; polarDeg: number; zoom: number } | null;
   /** Gira a câmera para olhar um ponto da superfície (mm no plano desenvolvido). */
   focus: { id: number; xMm: number; yMm: number } | null;
+  /** Pedido de capturas das vistas (revisão e ficha técnica). */
+  snapshotRequest: number;
+  snapshots: { request: number; images: ViewSnapshot[] } | null;
+  requestSnapshots: () => void;
+  setSnapshots: (s: { request: number; images: ViewSnapshot[] }) => void;
   setView: (view: ViewId) => void;
   focusOn: (xMm: number, yMm: number) => void;
   requestNudge: (n: { azimuthDeg?: number; polarDeg?: number; zoom?: number }) => void;
@@ -50,6 +61,10 @@ export const useViewerStore = create<ViewerState>()((set) => ({
   showHandle: false,
   nudge: null,
   focus: null,
+  snapshotRequest: 0,
+  snapshots: null,
+  requestSnapshots: () => set((s) => ({ snapshotRequest: s.snapshotRequest + 1 })),
+  setSnapshots: (snapshots) => set({ snapshots }),
   focusOn: (xMm, yMm) => set((s) => ({ focus: { id: (s.focus?.id ?? 0) + 1, xMm, yMm } })),
   setView: (view) => set((s) => ({ view, viewRequest: s.viewRequest + 1 })),
   requestNudge: (n) =>

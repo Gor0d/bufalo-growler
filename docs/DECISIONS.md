@@ -47,3 +47,18 @@ entre gravações é aviso, não bloqueio (pode ser intencional); área útil e 
 ## D-011 · Imagem do cliente: original preservado, só PNG/JPEG
 O arquivo enviado é guardado sem alteração no IndexedDB do navegador (POC sem backend); a gravação usa uma máscara
 derivada. SVG é recusado no envio (nunca executamos SVG de terceiros); vetorização fica para a exportação.
+
+## D-012 · Arquivos de produção gerados no navegador (2026-12-03)
+Sem backend na POC: a faixa de gravação é redesenhada em 300 dpi a partir da mesma configuração do 3D, o JPEG
+recebe a densidade no cabeçalho JFIF e o SVG é vetorizado por um traçador próprio (bordas de pixel + Douglas-Peucker
+0,6 px ≈ 0,05 mm). O SVG é escrito do zero; nenhum SVG de usuário é lido. Formato PLT não é prometido.
+
+## D-013 · Emenda do arquivo onde não há arte
+A volta precisa ser aberta em algum ponto. Padrão: emenda atrás e frente no centro. Se uma arte cruza a parte de trás,
+a emenda vai para o meio do maior trecho vazio e a ficha marca a posição da frente (▲), em vez de entregar uma
+arte cortada ao meio.
+
+## D-014 · Demonstração publicada com acesso opcional por senha
+O protótipo usa a marca do cliente antes do contrato. Na Vercel, `DEMO_PASSWORD` liga HTTP Basic em todo o site
+(`src/proxy.ts`); além disso noindex, robots bloqueando tudo e CSP restrita à própria origem.
+

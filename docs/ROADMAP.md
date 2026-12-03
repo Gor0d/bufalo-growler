@@ -34,15 +34,19 @@ Limitações conhecidas:
 - LCP ainda não medido com condições de teste definidas.
 - `docs/DESIGN-SYSTEM.md` não existe; a UI usa tokens provisórios.
 
-## Sprint 02 — editor de arte · 🟡 em andamento
-Feito (no lab): gravação em 360°, várias gravações (nome + logo), upload PNG/JPEG com validação (tipo pelos bytes,
-tamanho, conteúdo, resolução), conversão monocromática com contraste/limiar/inverter, redimensionar com proporção,
-rotação, arrastar na garrafa, desfazer/refazer, original preservado.
-Falta: exportação de prévia (PNG da garrafa), JPEG P&B em resolução de produção, SVG vetorial (potrace ou similar)
-e ficha técnica; aviso de resolução por px/mm validado com a produção.
+## Sprint 02 — editor de arte · ✅ (com pendências de validação)
+Gravação em 360°, várias gravações (nome + logo), upload PNG/JPEG com validação (tipo pelos bytes, tamanho,
+conteúdo, resolução), monocromia com contraste/limiar/inverter, redimensionar com proporção, rotação, arrastar na
+garrafa, desfazer/refazer, original preservado.
+Arquivos de produção (`src/features/production/`): faixa desenrolada em P&B a 300 dpi (JPEG com dpi no cabeçalho),
+SVG vetorial em mm (contornos traçados da máscara, sem dependências), emenda deslocada automaticamente para um
+trecho vazio, prévias 3D em 4 vistas, ficha técnica imprimível (A4), configuração JSON.
+Pendente com a produção: importar SVG/JPEG no software do laser e conferir escala; px/mm mínimo; fonte Britannic Bold.
 
-## Sprint 03 — jornada comercial `/personalizar/garca-500` · ⬜
-Cor → personalização → editor → 3D → revisão → aprovação → ficha técnica → checkout 🎭 (simulado, sem pedido real).
+## Sprint 03 — jornada comercial `/personalizar/garca-500` · ✅ (checkout 🎭)
+Cor → Gravação → Revisão (4 vistas + resumo + aceite) → Aprovação (arquivos + ficha + pedido simulado).
+Editar depois de aprovar volta para rascunho e bloqueia a etapa de aprovação. Checkout é simulação: gera um
+protocolo `SIM-…` local, sem pedido nem pagamento. Pronto para publicação na Vercel (ver README).
 
 ## Sprint 04 — experiência NFC `/connect/[publicId]` · ⬜
 IDs públicos aleatórios, passaporte digital, conservação, garantia 🎭, mensagem de presente, contato em caso de

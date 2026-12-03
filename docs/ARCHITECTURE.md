@@ -74,3 +74,15 @@ então nada é desenhado fora da área autorizada mesmo com estado inválido.
 - `frameloop="demand"`: só renderiza quando algo muda.
 - Ambiente de estúdio gerado localmente (Lightformers), sem HDR externo. Sombra de contato renderizada uma vez.
 - Redesenho das máscaras coalescido por frame.
+
+## Jornada e arquivos de produção
+
+- `features/journey/` — `PersonalizeJourney` (etapas), `ProductionPanel` (arquivos, pedido simulado) e
+  `ProductionSheet` (ficha técnica, só aparece na impressão). Reaproveita `features/editor/` (lista e editor de
+  gravações), o mesmo store e o mesmo viewer do laboratório.
+- `features/production/` — `renderProductionBand` (300 dpi, preto = gravar), `bandToJpeg`, `bandToSvg`,
+  `trace.ts` (vetorização sem dependências, testada).
+- `viewer/Snapshotter.tsx` — captura frente, direita, costas e esquerda posicionando a câmera diretamente e
+  restaurando-a em seguida.
+- `src/proxy.ts` — senha opcional da demonstração (Next 16 renomeou `middleware` para `proxy`).
+
