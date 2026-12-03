@@ -25,7 +25,7 @@ Rota: `/lab/garca-500`
 | Configuração reproduzível após reload | ✅ | E2E |
 | prefers-reduced-motion (vistas sem animação) | ✅ | código; sem E2E dedicado |
 | Alça de silicone | 🟡 | forma ilustrativa; falta referência do acessório |
-| Logotipo original | 🟡 | placeholder tipográfico; falta o vetor oficial |
+| Logotipo original (script + búfalo) | 🟡 | vetorizado da imagem do cliente; falta o vetor oficial em alta resolução |
 | Britannic Bold | 🟡 | fonte licenciada não embarcada; prévia aproximada |
 
 Limitações conhecidas:
@@ -34,10 +34,12 @@ Limitações conhecidas:
 - LCP ainda não medido com condições de teste definidas.
 - `docs/DESIGN-SYSTEM.md` não existe; a UI usa tokens provisórios.
 
-## Sprint 02 — editor de arte · ⬜
-Upload PNG/JPEG com validação (tipo, tamanho, conteúdo, resolução), conversão monocromática, contraste,
-redimensionar/rotacionar com proporção, desfazer/refazer, exportação de prévia, JPEG P&B e SVG vetorial
-(potrace ou similar), sem sobrescrever o original. SVG de usuário não é executado.
+## Sprint 02 — editor de arte · 🟡 em andamento
+Feito (no lab): gravação em 360°, várias gravações (nome + logo), upload PNG/JPEG com validação (tipo pelos bytes,
+tamanho, conteúdo, resolução), conversão monocromática com contraste/limiar/inverter, redimensionar com proporção,
+rotação, arrastar na garrafa, desfazer/refazer, original preservado.
+Falta: exportação de prévia (PNG da garrafa), JPEG P&B em resolução de produção, SVG vetorial (potrace ou similar)
+e ficha técnica; aviso de resolução por px/mm validado com a produção.
 
 ## Sprint 03 — jornada comercial `/personalizar/garca-500` · ⬜
 Cor → personalização → editor → 3D → revisão → aprovação → ficha técnica → checkout 🎭 (simulado, sem pedido real).

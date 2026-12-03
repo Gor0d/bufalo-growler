@@ -87,3 +87,38 @@ function project(poly: Vec2[], axis: Vec2): [number, number] {
 export function boxOverlapsRect(box: OrientedBox, rect: SurfaceRect): boolean {
   return convexPolygonsOverlap(boxCorners(box), rectPolygon(rect));
 }
+
+/** Normaliza x para o intervalo [−period/2, period/2). */
+export function wrapCoordinate(x: number, period: number): number {
+  return ((((x + period / 2) % period) + period) % period) - period / 2;
+}
+
+/** Deslocamentos a testar para uma superfície periódica (a caixa pode cruzar a costura). */
+export function periodicShifts(period: number | null): number[] {
+  return period ? [-period, 0, period] : [0];
+}
+
+export function shiftBox(b: OrientedBox, dx: number): OrientedBox {
+  return { ...b, cx: b.cx + dx };
+}
+
+/** Sobreposição considerando a periodicidade em x. */
+export function boxesOverlapPeriodic(a: OrientedBox, b: OrientedBox, period: number | null): boolean {
+  return periodicShifts(period).some((dx) => convexPolygonsOverlap(boxCorners(a), boxCorners(shiftBox(b, dx))));
+}
+
+export function boxOverlapsRectPeriodic(box: OrientedBox, rect: SurfaceRect, period: number | null): boolean {
+  return periodicShifts(period).some((dx) => boxOverlapsRect(shiftBox(box, dx), rect));
+}
+
+/** Ponto (mm) dentro da caixa rotacionada, com periodicidade em x. */
+export function pointInBox(p: Vec2, b: OrientedBox, period: number | null): boolean {
+  const dxRaw = p.x - b.cx;
+  const dx = period ? wrapCoordinate(dxRaw, period) : dxRaw;
+  const dy = p.y - b.cy;
+  // Desfaz a rotação (horário positivo na tela, y para cima).
+  const t = (b.rotationDeg * Math.PI) / 180;
+  const lx = dx * Math.cos(t) - dy * Math.sin(t);
+  const ly = dx * Math.sin(t) + dy * Math.cos(t);
+  return Math.abs(lx) <= b.width / 2 && Math.abs(ly) <= b.height / 2;
+}

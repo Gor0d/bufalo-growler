@@ -9,6 +9,7 @@ import { CameraRig } from "./CameraRig";
 import { SCENE_SCALE } from "./framing";
 import { GarcaModel } from "./GarcaModel";
 import { Studio } from "./Studio";
+import type { SurfaceInteraction } from "./useSurfaceDrag";
 
 export interface ViewerCanvasProps {
   product: ProductDefinition;
@@ -19,6 +20,7 @@ export interface ViewerCanvasProps {
   engravingCenterYMm: number;
   showGuides: boolean;
   showHandle: boolean;
+  interaction?: SurfaceInteraction;
   onContextLost: () => void;
 }
 
@@ -52,8 +54,14 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
         engravingMaterial={props.engravingMaterial}
         showGuides={props.showGuides}
         showHandle={props.showHandle}
+        interaction={props.interaction}
       />
-      <CameraRig heightUnits={heightUnits} widthUnits={widthUnits} engravingCenterY={props.engravingCenterYMm * SCENE_SCALE} />
+      <CameraRig
+        heightUnits={heightUnits}
+        widthUnits={widthUnits}
+        engravingCenterY={props.engravingCenterYMm * SCENE_SCALE}
+        circumferenceMm={props.surface.mapping.circumferenceMm}
+      />
     </Canvas>
   );
 }

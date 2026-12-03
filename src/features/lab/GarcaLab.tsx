@@ -1,31 +1,76 @@
 "use client";
 
-import { Section, Segmented, RangeField, TextButton, Toggle } from "@/components/ui";
-import { ENGRAVING_FONTS } from "@/features/engraving/fonts";
-import { useEngravingStore } from "@/features/engraving/store";
-import { useFontStatus } from "@/features/engraving/useFontStatus";
-import { useHydrateEngraving } from "@/features/engraving/useHydrateEngraving";
-import { validateEngraving } from "@/features/engraving/validate";
-import { GARCA_500, getVariant } from "@/features/product/garca-500";
+import { useEffect, useMemo } from "react";
+import { Section, Segmented, TextButton, Toggle } from "@/components/ui";
+import { useArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import { ENGRAVING_FINISHES } from "@/features/engraving/finishes";
+import { useEngravingStore } from "@/features/engraving/store";
+import { useHydrateEngraving } from "@/features/engraving/useHydrateEngraving";
+import { artBox, validateEngraving } from "@/features/engraving/validate";
+import { GARCA_500, getVariant } from "@/features/product/garca-500";
 import { ProductViewer } from "@/features/viewer/ProductViewer";
+import type { SurfaceInteraction } from "@/features/viewer/useSurfaceDrag";
 import { VIEW_PRESETS, useViewerStore } from "@/features/viewer/viewerStore";
+import { ElementEditor } from "./ElementEditor";
+import { ElementList } from "./ElementList";
 
 const product = GARCA_500;
+
+function isTypingTarget(t: EventTarget | null): boolean {
+  return t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) && (t as HTMLInputElement).type !== "range";
+}
 
 export function GarcaLab() {
   const hydrated = useHydrateEngraving();
   const config = useEngravingStore((s) => s.config);
+  const selectedId = useEngravingStore((s) => s.selectedId);
+  const select = useEngravingStore((s) => s.select);
+  const updateElement = useEngravingStore((s) => s.updateElement);
+  const artworks = useArtworkMasks(config.elements);
   const variant = getVariant(product, config.variantId);
 
+  const interaction = useMemo<SurfaceInteraction>(
+    () => ({
+      items: config.elements.map((e) => ({ id: e.id, box: artBox(e) })),
+      selectedId,
+      onSelect: select,
+      onMove: (id, position) => updateElement(id, { position }),
+      onDragStart: useEngravingStore.getState().beginGesture,
+      onDragEnd: useEngravingStore.getState().endGesture,
+    }),
+    [config.elements, selectedId, select, updateElement],
+  );
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — exceto enquanto se digita (o campo tem o próprio desfazer).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      const { undo, redo } = useEngravingStore.getState();
+      if (k === "z" && !e.shiftKey) undo();
+      else if ((k === "z" && e.shiftKey) || k === "y") redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px]">
       <div className="flex h-[68dvh] min-h-[460px] flex-col bg-paper-deep/50 lg:sticky lg:top-0 lg:h-dvh">
         <header className="flex items-baseline justify-between gap-4 px-5 pt-4 lg:px-7 lg:pt-6">
           <p className="text-sm font-semibold tracking-tight">Búfalo Experience</p>
-          <p className="text-2xs text-ink-muted">Sprint 01 · prova técnica</p>
+          <p className="text-2xs text-ink-muted">Prova técnica · gravação 360°</p>
         </header>
-        <ProductViewer product={product} config={config} className="min-h-0 w-full flex-1" />
+        <ProductViewer
+          product={product}
+          config={config}
+          artworks={artworks}
+          selectedId={selectedId}
+          interaction={interaction}
+          className="min-h-0 w-full flex-1"
+        />
         <ViewBar />
       </div>
       <aside className="relative border-line bg-paper px-5 py-6 lg:h-dvh lg:overflow-y-auto lg:border-l lg:px-7 lg:py-8" aria-busy={!hydrated}>
@@ -39,7 +84,7 @@ export function GarcaLab() {
             réplica exata.
           </p>
         </div>
-        <Controls />
+        <Controls artworks={artworks} />
       </aside>
     </div>
   );
@@ -70,19 +115,23 @@ function ViewBar() {
   );
 }
 
-function Controls() {
+function Controls({ artworks }: { artworks: ReturnType<typeof useArtworkMasks> }) {
   const config = useEngravingStore((s) => s.config);
-  const s = useEngravingStore();
+  const selectedId = useEngravingStore((s) => s.selectedId);
+  const canUndo = useEngravingStore((s) => s.past.length > 0);
+  const canRedo = useEngravingStore((s) => s.future.length > 0);
+  const setVariant = useEngravingStore((s) => s.setVariant);
+  const setMaterial = useEngravingStore((s) => s.setMaterial);
+  const undo = useEngravingStore((s) => s.undo);
+  const redo = useEngravingStore((s) => s.redo);
+  const reset = useEngravingStore((s) => s.reset);
   const showGuides = useViewerStore((v) => v.showGuides);
   const showHandle = useViewerStore((v) => v.showHandle);
   const setShowGuides = useViewerStore((v) => v.setShowGuides);
   const setShowHandle = useViewerStore((v) => v.setShowHandle);
-  const fontStatus = useFontStatus(config.fontId);
-  const issues = validateEngraving(config, product);
+  const issues = validateEngraving(config, product, { hasArtwork: artworks.hasArtwork });
   const variant = getVariant(product, config.variantId);
-  const area = product.engraving.area;
-  const limits = product.engraving.limits;
-  const orientation = config.rotation === -90 ? "vertical" : config.rotation === 0 ? "horizontal" : "custom";
+  const selected = config.elements.find((e) => e.id === selectedId);
 
   return (
     <div>
@@ -91,13 +140,13 @@ function Controls() {
           <legend className="sr-only">Cor da garrafa</legend>
           <div className="flex flex-wrap gap-2.5">
             {product.variants.map((v) => (
-              <label key={v.id} className="group relative cursor-pointer" title={v.name}>
+              <label key={v.id} className="relative cursor-pointer" title={v.name}>
                 <input
                   type="radio"
                   name="variant"
                   value={v.id}
                   checked={config.variantId === v.id}
-                  onChange={() => s.setVariant(v.id)}
+                  onChange={() => setVariant(v.id)}
                   className="peer sr-only"
                   data-testid={`variant-${v.id}`}
                 />
@@ -115,126 +164,70 @@ function Controls() {
         </fieldset>
       </Section>
 
-      <Section title="Personalização">
-        <Segmented
-          label="Tipo de personalização"
-          value={config.engravingType === "image" ? "text" : config.engravingType}
-          options={[
-            { value: "text", label: "Texto gravado" },
-            { value: "none", label: "Sem gravação" },
-          ]}
-          onChange={s.setEngravingType}
-        />
-        {config.engravingType === "text" && (
-          <div className="mt-4">
-            <div className="flex items-baseline justify-between">
-              <label htmlFor="engraving-text" className="text-sm">
-                Texto
-              </label>
-              <span className="text-2xs tabular-nums text-ink-muted" aria-live="polite">
-                {Array.from(config.text).length}/{limits.maxTextLength}
-              </span>
-            </div>
-            <input
-              id="engraving-text"
-              type="text"
-              value={config.text}
-              maxLength={limits.maxTextLength}
-              onChange={(e) => s.setText(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Nome ou frase curta"
-              data-testid="engraving-text"
-              className="mt-1.5 w-full rounded-md border border-line bg-white/60 px-3 py-2.5 text-base outline-none placeholder:text-ink-muted/70 focus:border-ink"
-            />
-          </div>
-        )}
+      <Section
+        title="Gravações"
+        aside={
+          <span className="flex gap-4">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              aria-keyshortcuts="Control+Z"
+              data-testid="undo"
+              className="text-sm text-ink-muted hover:text-ink disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ink/40"
+            >
+              Desfazer
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              aria-keyshortcuts="Control+Shift+Z"
+              data-testid="redo"
+              className="text-sm text-ink-muted hover:text-ink disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ink/40"
+            >
+              Refazer
+            </button>
+          </span>
+        }
+      >
+        <ElementList artworks={artworks} issues={issues} />
       </Section>
 
-      {config.engravingType === "text" && (
-        <>
-          <Section title="Fonte">
-            <fieldset>
-              <legend className="sr-only">Fonte da gravação</legend>
-              <ul className="divide-y divide-line rounded-md border border-line">
-                {ENGRAVING_FONTS.map((f) => (
-                  <li key={f.id}>
-                    <label className="relative flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 has-checked:bg-ink/[0.04] has-focus-visible:ring-2 has-focus-visible:ring-ink/40">
-                      <input
-                        type="radio"
-                        name="font"
-                        value={f.id}
-                        checked={config.fontId === f.id}
-                        onChange={() => s.setFont(f.id)}
-                        className="peer sr-only"
-                        data-testid={`font-${f.id}`}
-                      />
-                      <span
-                        className="truncate text-lg leading-tight"
-                        style={{ fontFamily: `"${f.family}"${f.fallbackFamily ? `, "${f.fallbackFamily}"` : ""}`, fontWeight: f.weight }}
-                      >
-                        {config.text.trim() || f.label}
-                      </span>
-                      <span className="shrink-0 text-2xs text-ink-muted peer-checked:text-ink">
-                        {f.label}
-                        {f.id === product.defaultFontId ? " · padrão" : ""}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </fieldset>
-            {fontStatus?.usingFallback && (
-              <p className="mt-2 text-2xs text-warn" data-testid="font-fallback-note">
-                Britannic Bold não está instalada neste dispositivo: a prévia usa Archivo Black como aproximação. A produção usa a
-                fonte licenciada.
-              </p>
-            )}
-          </Section>
+      {selected && (
+        <Section title={selected.engravingType === "text" ? "Editar nome ou frase" : "Editar logo ou imagem"}>
+          <ElementEditor key={selected.id} el={selected} artworks={artworks} />
+        </Section>
+      )}
 
-          <Section title="Acabamento da gravação">
-            <Segmented
-              label="Acabamento da gravação"
-              value={config.engravingMaterial}
-              options={(["steel", "darkened"] as const).map((m) => ({ value: m, label: ENGRAVING_FINISHES[m].label }))}
-              onChange={s.setMaterial}
-            />
-            <p className="mt-2 text-2xs text-ink-muted">
-              Padrão para {variant.name}: {ENGRAVING_FINISHES[variant.defaultEngravingFinish].label.toLowerCase()}. Em cores rosadas e
-              avermelhadas o laser tende a escurecer o metal.
-            </p>
-          </Section>
-
-          <Section title="Posição e tamanho" aside={<TextButton onClick={s.resetPlacement} testId="reset-placement">Posição padrão</TextButton>}>
-            <div className="space-y-4">
-              <Segmented
-                label="Orientação"
-                value={orientation === "custom" ? ("custom" as const) : orientation}
-                options={[
-                  { value: "vertical", label: "Vertical", hint: "Lido de baixo para cima (padrão)" },
-                  { value: "horizontal", label: "Horizontal" },
-                  ...(orientation === "custom" ? [{ value: "custom" as const, label: `${config.rotation}°` }] : []),
-                ]}
-                onChange={(v) => v !== "custom" && s.setRotation(v === "vertical" ? -90 : 0)}
-              />
-              <RangeField label="Rotação fina" value={config.rotation} min={-180} max={180} step={1} unit="°" onChange={s.setRotation} testId="rotation" />
-              <RangeField label="Altura das letras" value={config.heightMm} min={limits.minBoxMm} max={26} onChange={(v) => s.setSize({ heightMm: v })} testId="height-mm" />
-              <RangeField label="Comprimento máximo" value={config.widthMm} min={15} max={110} onChange={(v) => s.setSize({ widthMm: v })} testId="width-mm" />
-              <RangeField label="Altura na garrafa" value={config.position.yMm} min={area.yMin} max={area.yMax} onChange={(v) => s.setPosition({ yMm: v })} testId="pos-y" />
-              <RangeField label="Deslocamento lateral" value={config.position.xMm} min={area.xMin} max={area.xMax} onChange={(v) => s.setPosition({ xMm: v })} testId="pos-x" />
-            </div>
-          </Section>
-        </>
+      {config.elements.length > 0 && (
+        <Section title="Acabamento da gravação">
+          <Segmented
+            label="Acabamento da gravação"
+            value={config.engravingMaterial}
+            options={(["steel", "darkened"] as const).map((m) => ({ value: m, label: ENGRAVING_FINISHES[m].label }))}
+            onChange={setMaterial}
+          />
+          <p className="mt-2 text-2xs text-ink-muted">
+            Vale para todas as gravações da garrafa. Padrão para {variant.name}:{" "}
+            {ENGRAVING_FINISHES[variant.defaultEngravingFinish].label.toLowerCase()}. Em cores rosadas e avermelhadas o laser tende a
+            escurecer o metal.
+          </p>
+        </Section>
       )}
 
       <Section title="Validação">
         <div aria-live="polite" data-testid="engraving-status" data-valid={issues.every((i) => i.severity !== "error")}>
           {issues.length === 0 ? (
-            <p className="text-sm text-ok">Dentro da área gravável e fora das áreas protegidas.</p>
+            <p className="text-sm text-ok">Tudo dentro da área gravável e fora da área protegida do logotipo Búfalo.</p>
           ) : (
             <ul className="space-y-1">
               {issues.map((i) => (
-                <li key={i.code} className={`text-sm ${i.severity === "error" ? "text-error" : "text-warn"}`} data-issue={i.code}>
+                <li
+                  key={`${i.code}-${i.elementId ?? ""}-${i.message}`}
+                  className={`text-sm ${i.severity === "error" ? "text-error" : "text-warn"}`}
+                  data-issue={i.code}
+                >
                   {i.message}
                 </li>
               ))}
@@ -247,7 +240,7 @@ function Controls() {
         <Toggle label="Mostrar área útil e zona protegida" checked={showGuides} onChange={setShowGuides} testId="toggle-guides" />
         <Toggle label="Alça de silicone (acessório, forma ilustrativa)" checked={showHandle} onChange={setShowHandle} testId="toggle-handle" />
         <div className="mt-4">
-          <TextButton onClick={s.reset} testId="reset-all">
+          <TextButton onClick={reset} testId="reset-all">
             Restaurar configuração inicial
           </TextButton>
         </div>

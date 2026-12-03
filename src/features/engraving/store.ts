@@ -3,71 +3,165 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { GARCA_500, getVariant } from "@/features/product/garca-500";
-import { createDefaultConfig, defaultPlacement } from "./defaults";
-import { parseEngravingConfig, sanitizeEngravingText, type EngravingConfig, type EngravingMaterial, type EngravingType } from "./schema";
+import { createDefaultConfig, createImageElement, createTextElement, defaultImagePlacement, defaultTextPlacement } from "./defaults";
+import { parseEngravingConfig, sanitizeEngravingText, type EngravingConfig, type EngravingElement, type EngravingMaterial } from "./schema";
 import { clampIntoArea } from "./validate";
 
 const product = GARCA_500;
+const HISTORY_LIMIT = 60;
+/** Edições do mesmo tipo dentro desta janela viram um passo só no desfazer (ex.: arrastar um slider). */
+const COALESCE_MS = 700;
+
+export type ElementPatch = Partial<Pick<EngravingElement, "text" | "fontId" | "widthMm" | "heightMm" | "rotation" | "artwork">> & {
+  position?: Partial<EngravingElement["position"]>;
+};
 
 export interface EngravingState {
   config: EngravingConfig;
-  setVariant: (variantId: string) => void;
-  setEngravingType: (type: EngravingType) => void;
-  setText: (text: string) => void;
-  setFont: (fontId: string) => void;
-  setMaterial: (material: EngravingMaterial) => void;
-  setSize: (size: { widthMm?: number; heightMm?: number }) => void;
-  setPosition: (pos: { xMm?: number; yMm?: number }) => void;
-  setRotation: (deg: number) => void;
-  resetPlacement: () => void;
-  reset: () => void;
-}
+  selectedId: string | null;
+  past: EngravingConfig[];
+  future: EngravingConfig[];
+  /** Chave e momento da última edição, para agrupar no histórico. */
+  lastEdit: { key: string; at: number } | null;
+  /** Gesto contínuo (arraste na garrafa): tudo vira uma única entrada no histórico, sem depender de tempo. */
+  gesture: boolean;
 
-/** Qualquer edição invalida uma aprovação anterior. */
-function edit(config: EngravingConfig, patch: Partial<EngravingConfig>): EngravingConfig {
-  return { ...config, ...patch, approvalStatus: "draft" };
+  select: (id: string | null) => void;
+  setVariant: (variantId: string) => void;
+  setMaterial: (material: EngravingMaterial) => void;
+  addText: () => string | null;
+  addImage: (artwork: { id: string; aspect: number; invert?: boolean }) => string | null;
+  updateElement: (id: string, patch: ElementPatch) => void;
+  /** Mantém proporção de imagens: muda a largura e recalcula a altura. */
+  resizeImage: (id: string, widthMm: number) => void;
+  removeElement: (id: string) => void;
+  resetPlacement: (id: string) => void;
+  beginGesture: () => void;
+  endGesture: () => void;
+  undo: () => void;
+  redo: () => void;
+  reset: () => void;
 }
 
 export const STORAGE_KEY = "bufalo.engraving.garca-500";
 
+function applyPatch(el: EngravingElement, patch: ElementPatch): EngravingElement {
+  const next: EngravingElement = {
+    ...el,
+    ...patch,
+    position: { ...el.position, ...patch.position },
+    artwork: { ...el.artwork, ...patch.artwork },
+  };
+  if (patch.text !== undefined) next.text = sanitizeEngravingText(patch.text, product.engraving.limits.maxTextLength);
+  if (patch.rotation !== undefined) next.rotation = Math.max(-180, Math.min(180, patch.rotation));
+  return { ...next, position: clampIntoArea(next, product) };
+}
+
 export const useEngravingStore = create<EngravingState>()(
   persist(
-    (set) => ({
-      config: createDefaultConfig(product),
-      setVariant: (variantId) =>
-        set(({ config }) => {
+    (set, get) => {
+      /** Aplica uma edição registrando histórico; qualquer edição volta a aprovação para rascunho. */
+      const commit = (next: EngravingConfig, key: string, extra: Partial<EngravingState> = {}) => {
+        const { config, past, lastEdit, gesture } = get();
+        const now = Date.now();
+        const coalesce = lastEdit && lastEdit.key === key && (gesture || now - lastEdit.at < COALESCE_MS);
+        set({
+          config: { ...next, approvalStatus: "draft" },
+          past: coalesce ? past : [...past, config].slice(-HISTORY_LIMIT),
+          future: [],
+          lastEdit: { key, at: now },
+          ...extra,
+        });
+      };
+      const mapElement = (id: string, fn: (el: EngravingElement) => EngravingElement) => {
+        const { config } = get();
+        return { ...config, elements: config.elements.map((e) => (e.id === id ? fn(e) : e)) };
+      };
+      const canAdd = () => get().config.elements.length < product.engraving.limits.maxElements;
+
+      return {
+        config: createDefaultConfig(product),
+        selectedId: "el-name",
+        past: [],
+        future: [],
+        lastEdit: null,
+        gesture: false,
+
+        beginGesture: () => set({ gesture: true, lastEdit: null }),
+        endGesture: () => set({ gesture: false, lastEdit: null }),
+        select: (selectedId) => set({ selectedId, lastEdit: null }),
+        setVariant: (variantId) => {
           const v = getVariant(product, variantId);
-          return { config: edit(config, { variantId: v.id, color: v.bodyColor, engravingMaterial: v.defaultEngravingFinish }) };
-        }),
-      setEngravingType: (engravingType) => set(({ config }) => ({ config: edit(config, { engravingType }) })),
-      setText: (text) => set(({ config }) => ({ config: edit(config, { text: sanitizeEngravingText(text, product.engraving.limits.maxTextLength) }) })),
-      setFont: (fontId) => set(({ config }) => ({ config: edit(config, { fontId }) })),
-      setMaterial: (engravingMaterial) => set(({ config }) => ({ config: edit(config, { engravingMaterial }) })),
-      setSize: (size) => set(({ config }) => ({ config: edit(config, size) })),
-      setPosition: (pos) =>
-        set(({ config }) => {
-          const next = edit(config, { position: { ...config.position, ...pos } });
-          return { config: { ...next, position: clampIntoArea(next, product) } };
-        }),
-      setRotation: (rotation) =>
-        set(({ config }) => {
-          const next = edit(config, { rotation: Math.max(-180, Math.min(180, rotation)) });
-          return { config: { ...next, position: clampIntoArea(next, product) } };
-        }),
-      resetPlacement: () => set(({ config }) => ({ config: edit(config, defaultPlacement(product)) })),
-      reset: () => set({ config: createDefaultConfig(product) }),
-    }),
+          commit({ ...get().config, variantId: v.id, color: v.bodyColor, engravingMaterial: v.defaultEngravingFinish }, "variant");
+        },
+        setMaterial: (engravingMaterial) => commit({ ...get().config, engravingMaterial }, "material"),
+        addText: () => {
+          if (!canAdd()) return null;
+          const el = createTextElement(product, get().config.elements);
+          commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
+          return el.id;
+        },
+        addImage: (artwork) => {
+          if (!canAdd()) return null;
+          const el = createImageElement(product, artwork, get().config.elements);
+          commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
+          return el.id;
+        },
+        updateElement: (id, patch) => {
+          const key = `${id}:${Object.keys(patch).sort().join(",")}`;
+          commit(mapElement(id, (el) => applyPatch(el, patch)), key);
+        },
+        resizeImage: (id, widthMm) => {
+          const el = get().config.elements.find((e) => e.id === id);
+          if (!el) return;
+          const aspect = el.heightMm / el.widthMm;
+          commit(mapElement(id, (e) => applyPatch(e, { widthMm, heightMm: Math.round(widthMm * aspect * 10) / 10 })), `${id}:size`);
+        },
+        removeElement: (id) => {
+          const { config, selectedId } = get();
+          const elements = config.elements.filter((e) => e.id !== id);
+          commit({ ...config, elements }, `remove:${id}`, { selectedId: selectedId === id ? (elements[0]?.id ?? null) : selectedId });
+        },
+        resetPlacement: (id) => {
+          const el = get().config.elements.find((e) => e.id === id);
+          if (!el) return;
+          const placement =
+            el.engravingType === "text" ? defaultTextPlacement(product) : defaultImagePlacement(product, el.heightMm / el.widthMm);
+          commit(mapElement(id, (e) => ({ ...e, ...placement })), `reset:${id}`);
+        },
+        undo: () => {
+          const { past, config, future } = get();
+          const prev = past[past.length - 1];
+          if (!prev) return;
+          const selectedId = prev.elements.some((e) => e.id === get().selectedId) ? get().selectedId : (prev.elements[0]?.id ?? null);
+          set({ config: prev, past: past.slice(0, -1), future: [config, ...future], lastEdit: null, selectedId });
+        },
+        redo: () => {
+          const { past, config, future } = get();
+          const next = future[0];
+          if (!next) return;
+          const selectedId = next.elements.some((e) => e.id === get().selectedId) ? get().selectedId : (next.elements[0]?.id ?? null);
+          set({ config: next, past: [...past, config], future: future.slice(1), lastEdit: null, selectedId });
+        },
+        reset: () => {
+          const config = createDefaultConfig(product);
+          commit(config, "reset", { selectedId: config.elements[0]?.id ?? null });
+        },
+      };
+    },
     {
       name: STORAGE_KEY,
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({ config: s.config }),
       // Reidratação manual após o mount (useHydrateEngraving) evita divergência SSR × cliente.
       skipHydration: true,
-      // Dados vindos do navegador não são confiáveis: só aceitamos o que passa no schema.
+      // Dados vindos do navegador não são confiáveis: só aceitamos o que passa no schema (v1 é migrada).
+      migrate: (persisted) => persisted as { config: EngravingConfig },
       merge: (persisted, current) => {
         const parsed = parseEngravingConfig((persisted as { config?: unknown } | undefined)?.config);
-        return parsed && parsed.productId === product.id ? { ...current, config: parsed } : current;
+        if (!parsed || parsed.productId !== product.id) return current;
+        return { ...current, config: parsed, selectedId: parsed.elements[0]?.id ?? null };
       },
     },
   ),

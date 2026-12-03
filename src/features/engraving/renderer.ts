@@ -1,7 +1,8 @@
+import { BUFALO_LOGO } from "@/features/product/assets/bufalo-logo";
 import type { EngravingSpec } from "@/features/product/types";
-import { boxCorners } from "./geometry";
+import { boundsOf, boxCorners } from "./geometry";
 import { fitTextToBox, type InkMetrics } from "./layout";
-import type { EngravingConfig } from "./schema";
+import type { EngravingConfig, EngravingElement } from "./schema";
 import { mmToPx, rectToPx, type SurfaceMapping } from "./surface";
 import { artBox } from "./validate";
 
@@ -44,10 +45,46 @@ function clipToEngravableArea(ctx: CanvasRenderingContext2D, m: SurfaceMapping, 
 }
 
 export interface DrawEngravingOptions {
-  /** Gera a string CSS de fonte para um tamanho em px; null enquanto a fonte não carregou. */
-  fontCss: ((sizePx: number) => string) | null;
-  /** Bitmap monocromático da arte (Sprint 02). */
-  artwork?: CanvasImageSource & { width: number; height: number };
+  /** CSS de fonte por fontId (null enquanto a fonte não carregou). */
+  fontCss: (fontId: string) => ((sizePx: number) => string) | null;
+  /** Máscara monocromática pronta (branco + alfa) por id de elemento de imagem. */
+  artworks: Map<string, CanvasImageSource & { width: number; height: number }>;
+}
+
+/** Deslocamentos (px) em que a caixa precisa ser desenhada para cobrir a volta (costura traseira). */
+function wrapOffsetsPx(m: SurfaceMapping, spec: EngravingSpec, el: EngravingElement): number[] {
+  if (!spec.wrapX) return [0];
+  const b = boundsOf(boxCorners(artBox(el)));
+  const half = m.circumferenceMm / 2;
+  const out = [0];
+  if (b.xMin < -half) out.push(m.widthPx);
+  if (b.xMax > half) out.push(-m.widthPx);
+  return out;
+}
+
+function drawElement(ctx: CanvasRenderingContext2D, m: SurfaceMapping, el: EngravingElement, opts: DrawEngravingOptions) {
+  const boxW = el.widthMm * m.pxPerMm;
+  const boxH = el.heightMm * m.pxPerMm;
+  ctx.rotate((el.rotation * Math.PI) / 180);
+  ctx.fillStyle = "#fff";
+  if (el.engravingType === "text") {
+    const css = opts.fontCss(el.fontId);
+    if (!css || !el.text.trim()) return;
+    const fit = fitTextToBox(measureInk(ctx, el.text, css), boxW, boxH);
+    if (fit.fontSize <= 0) return;
+    ctx.font = css(fit.fontSize);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(el.text, fit.anchorX, fit.anchorY);
+  } else {
+    const art = opts.artworks.get(el.id);
+    if (!art) return;
+    const scale = Math.min(boxW / art.width, boxH / art.height);
+    const w = art.width * scale;
+    const h = art.height * scale;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(art, -w / 2, -h / 2, w, h);
+  }
 }
 
 export function drawEngravingMask(
@@ -61,58 +98,50 @@ export function drawEngravingMask(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, m.widthPx, m.heightPx);
-  if (config.engravingType === "none") {
-    ctx.restore();
-    return;
-  }
   clipToEngravableArea(ctx, m, spec);
-  const c = mmToPx(m, config.position.xMm, config.position.yMm);
-  const boxW = config.widthMm * m.pxPerMm;
-  const boxH = config.heightMm * m.pxPerMm;
-  ctx.translate(c.x, c.y);
-  ctx.rotate((config.rotation * Math.PI) / 180);
-  ctx.fillStyle = "#fff";
-
-  if (config.engravingType === "text" && opts.fontCss && config.text.trim()) {
-    const metrics = measureInk(ctx, config.text, opts.fontCss);
-    const fit = fitTextToBox(metrics, boxW, boxH);
-    if (fit.fontSize > 0) {
-      ctx.font = opts.fontCss(fit.fontSize);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(config.text, fit.anchorX, fit.anchorY);
+  for (const el of config.elements) {
+    const c = mmToPx(m, el.position.xMm, el.position.yMm);
+    for (const off of wrapOffsetsPx(m, spec, el)) {
+      ctx.save();
+      ctx.translate(c.x + off, c.y);
+      drawElement(ctx, m, el, opts);
+      ctx.restore();
     }
-  } else if (config.engravingType === "image" && opts.artwork) {
-    const art = opts.artwork;
-    const scale = Math.min(boxW / art.width, boxH / art.height);
-    const w = art.width * scale;
-    const h = art.height * scale;
-    ctx.drawImage(art, -w / 2, -h / 2, w, h);
   }
   ctx.restore();
 }
 
-/** Logotipo original (PLACEHOLDER tipográfico até recebermos o vetor oficial). */
-export function drawLogoMask(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spec: EngravingSpec, scriptFontCss: ((sizePx: number) => string) | null): void {
+let logoPath: Path2D | null = null;
+
+/**
+ * Logotipo original (script + búfalo), vetorizado da referência do cliente.
+ * Ajustado à caixa do logo preservando proporções, alinhado à esquerda como no produto.
+ */
+export function drawLogoMask(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spec: EngravingSpec): void {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, m.widthPx, m.heightPx);
-  if (scriptFontCss) {
-    const box = rectToPx(m, spec.logoBox);
-    const lineH = box.h / 2;
-    ctx.fillStyle = "#fff";
-    ctx.textBaseline = "alphabetic";
-    ctx.textAlign = "left";
-    ctx.font = scriptFontCss(lineH * 1.05);
-    ctx.fillText("Búfalo", box.x + box.w * 0.04, box.y + lineH * 0.88);
-    ctx.fillText("Growler", box.x + box.w * 0.08, box.y + lineH * 1.88);
-  }
+  logoPath ??= new Path2D(BUFALO_LOGO.path);
+  const box = rectToPx(m, spec.logoBox);
+  const scale = Math.min(box.w / BUFALO_LOGO.width, box.h / BUFALO_LOGO.height);
+  const w = BUFALO_LOGO.width * scale;
+  const h = BUFALO_LOGO.height * scale;
+  ctx.translate(box.x + (box.w - w) / 2, box.y + (box.h - h) / 2);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#fff";
+  ctx.fill(logoPath, "evenodd");
   ctx.restore();
 }
 
-/** Guias técnicas: área útil, zonas protegidas e caixa da arte (verde = válida, vermelha = inválida). */
-export function drawGuides(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spec: EngravingSpec, config: EngravingConfig, invalid: boolean): void {
+/** Guias técnicas: área útil, zonas protegidas e caixas das artes (verde = válida, vermelha = inválida; selecionada mais grossa). */
+export function drawGuides(
+  ctx: CanvasRenderingContext2D,
+  m: SurfaceMapping,
+  spec: EngravingSpec,
+  config: EngravingConfig,
+  state: { invalidIds: Set<string>; selectedId: string | null },
+): void {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#000";
@@ -123,7 +152,17 @@ export function drawGuides(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spe
   const a = rectToPx(m, spec.area);
   ctx.setLineDash([lw * 4, lw * 3]);
   ctx.strokeStyle = "rgb(150,150,150)";
-  ctx.strokeRect(a.x, a.y, a.w, a.h);
+  if (spec.wrapX) {
+    // Volta inteira: só as linhas de altura mínima e máxima.
+    ctx.beginPath();
+    ctx.moveTo(0, a.y);
+    ctx.lineTo(m.widthPx, a.y);
+    ctx.moveTo(0, a.y + a.h);
+    ctx.lineTo(m.widthPx, a.y + a.h);
+    ctx.stroke();
+  } else {
+    ctx.strokeRect(a.x, a.y, a.w, a.h);
+  }
   ctx.setLineDash([]);
 
   for (const z of spec.protectedZones) {
@@ -145,13 +184,17 @@ export function drawGuides(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spe
     ctx.restore();
   }
 
-  if (config.engravingType !== "none") {
-    const corners = boxCorners(artBox(config)).map((p) => mmToPx(m, p.x, p.y));
-    ctx.strokeStyle = invalid ? "rgb(230,40,40)" : "rgb(40,200,90)";
-    ctx.beginPath();
-    corners.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.stroke();
+  for (const el of config.elements) {
+    const selected = el.id === state.selectedId;
+    for (const off of wrapOffsetsPx(m, spec, el)) {
+      const corners = boxCorners(artBox(el)).map((p) => mmToPx(m, p.x, p.y));
+      ctx.lineWidth = selected ? lw * 1.8 : lw;
+      ctx.strokeStyle = state.invalidIds.has(el.id) ? "rgb(230,40,40)" : selected ? "rgb(40,200,90)" : "rgb(30,120,60)";
+      ctx.beginPath();
+      corners.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x + off, p.y) : ctx.lineTo(p.x + off, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }

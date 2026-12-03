@@ -47,6 +47,8 @@ export interface EngravingSpec {
   referenceRadiusMm: number;
   /** Área útil gravável no plano desenvolvido. */
   area: SurfaceRect;
+  /** A área dá a volta inteira: x é periódico (a arte pode cruzar a costura traseira). */
+  wrapX: boolean;
   /** Áreas protegidas (logotipo original + margem). Nenhuma arte pode tocá-las. */
   protectedZones: Array<SurfaceRect & { id: string; label: string }>;
   /** Caixa do logotipo original (sem margem), usada para desenhá-lo. */
@@ -55,6 +57,7 @@ export interface EngravingSpec {
     minTextHeightMm: number;
     maxTextLength: number;
     minBoxMm: number;
+    maxElements: number;
   };
 }
 

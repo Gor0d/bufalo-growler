@@ -2,12 +2,14 @@
 
 import dynamic from "next/dynamic";
 import { Component, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import type { EngravingConfig } from "@/features/engraving/schema";
 import { useEngravingSurface } from "@/features/engraving/useEngravingSurface";
 import { getVariant } from "@/features/product/garca-500";
 import type { ProductDefinition } from "@/features/product/types";
 import { Fallback2D } from "./Fallback2D";
 import { VIEW_PRESETS, useViewerStore } from "./viewerStore";
+import type { SurfaceInteraction } from "./useSurfaceDrag";
 import { detectWebGL } from "./webgl";
 
 const ViewerCanvas = dynamic(() => import("./ViewerCanvas"), {
@@ -49,6 +51,10 @@ class CanvasErrorBoundary extends Component<{ fallback: ReactNode; children: Rea
 export interface ProductViewerProps {
   product: ProductDefinition;
   config: EngravingConfig;
+  artworks: ArtworkMasks;
+  selectedId: string | null;
+  /** Permite selecionar e arrastar artes direto no 3D. */
+  interaction?: SurfaceInteraction;
   className?: string;
 }
 
@@ -56,10 +62,11 @@ export interface ProductViewerProps {
  * Viewer reutilizável de garrafas: 3D quando há WebGL, prévia 2D fiel (mesmo perfil e mesma
  * máscara de gravação) quando não há, ou quando o contexto WebGL é perdido.
  */
-export function ProductViewer({ product, config, className }: ProductViewerProps) {
+export function ProductViewer({ product, config, artworks, selectedId, interaction, className }: ProductViewerProps) {
   const support = useSyncExternalStore(noopSubscribe, readSupport, () => "pending" as Support);
   const [contextLost, setContextLost] = useState(false);
-  const { surface, version } = useEngravingSurface(product, config);
+  const { surface, version } = useEngravingSurface(product, config, artworks, selectedId);
+  const selected = config.elements.find((e) => e.id === selectedId) ?? config.elements[0];
   const showGuides = useViewerStore((s) => s.showGuides);
   const showHandle = useViewerStore((s) => s.showHandle);
   const setView = useViewerStore((s) => s.setView);
@@ -73,6 +80,7 @@ export function ProductViewer({ product, config, className }: ProductViewerProps
       surface={surface}
       surfaceVersion={version}
       engravingMaterial={config.engravingMaterial}
+      centerXMm={selected?.position.xMm ?? 0}
       reason={reason}
     />
   );
@@ -108,9 +116,10 @@ export function ProductViewer({ product, config, className }: ProductViewerProps
           surface={surface}
           surfaceVersion={version}
           engravingMaterial={config.engravingMaterial}
-          engravingCenterYMm={config.position.yMm}
+          engravingCenterYMm={selected?.position.yMm ?? product.officialDimensions.heightMm / 3}
           showGuides={showGuides}
           showHandle={showHandle}
+          interaction={interaction}
           onContextLost={() => setContextLost(true)}
         />
       </CanvasErrorBoundary>
@@ -130,7 +139,7 @@ export function ProductViewer({ product, config, className }: ProductViewerProps
     >
       {content}
       <p id="viewer-help" className="sr-only">
-        Arraste para girar, use a roda do mouse ou o gesto de pinça para aproximar. Pelo teclado: setas giram, mais e menos
+        Arraste a garrafa para girar e arraste uma gravação para movê-la. Use a roda do mouse ou o gesto de pinça para aproximar. Pelo teclado: setas giram, mais e menos
         aproximam, números de 1 a {VIEW_PRESETS.length} escolhem vistas.
       </p>
     </div>

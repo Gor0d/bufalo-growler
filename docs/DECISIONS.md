@@ -16,8 +16,12 @@ Fonte padrão da Búfalo, licenciada pela Monotype. A prévia usa a fonte local 
 Archivo Black (OFL) e a interface avisa. Para produção: obter licença de webfont ou usar só na estação de produção.
 As demais fontes (Montserrat, Bebas Neue, Great Vibes) são OFL, servidas localmente via Fontsource. A lista é provisória.
 
-## D-005 · Logotipo é placeholder tipográfico
-"Búfalo Growler" em Great Vibes, na cor da tampa, dentro da caixa do logo. Trocar pelo vetor oficial quando recebido.
+## D-005 · Logotipo vetorizado da referência do cliente (atualizado em 2026-12-03)
+O placeholder tipográfico foi substituído pelo logotipo real (script "Búfalo Growler" + búfalo), vetorizado
+a partir da imagem enviada pelo cliente (189 × 131 px): máscara da tinta, ampliação 8× com suavização e traçado
+de contornos (OpenCV), resultando em `src/features/product/assets/bufalo-logo.ts`. É uma reconstrução: os
+contornos têm leves ondulações herdadas da baixa resolução. Trocar pelo vetor oficial (SVG/PDF) quando recebido;
+basta substituir `width`, `height` e `path`.
 
 ## D-006 · Versões
 Next 16.5, React 19.3, three 0.187, R3F 9.8, drei 10.7, Zustand 5.1, Zod 4.6, Tailwind 4.3, Vitest 5.1, Playwright 1.65.
@@ -28,9 +32,18 @@ porque os plugins do Next ainda não declaram suporte ao ESLint 10.
 A configuração fica no `localStorage`, validada pelo schema ao reidratar. Supabase entra no sprint de aprovação
 e ficha técnica, com modo demo sem credenciais.
 
-## D-008 · Áreas de gravação propostas
-Área útil de ±50 mm de arco × 8–126 mm de altura e zona protegida do logo com 3 mm de margem. São estimativas
-técnicas até a Búfalo informar o limite real do equipamento.
+## D-008 · Áreas de gravação propostas (atualizado em 2026-12-03)
+Área útil na volta inteira (≈ 218,7 mm de arco) × 8–126 mm de altura e zona protegida do logo com 3 mm de margem.
+Antes era ±50 mm só na frente; o cliente pediu nome e logo em qualquer lugar. São estimativas técnicas até a Búfalo
+informar o limite real do rotativo.
 
 ## D-009 · Sem HDR externo
 O estúdio é gerado com Lightformers para não depender de CDN e manter o carregamento previsível.
+
+## D-010 · Várias gravações por garrafa (schema v2)
+A config passou de um elemento para `elements[]`, para permitir nome + logo do cliente juntos (até 4). Sobreposição
+entre gravações é aviso, não bloqueio (pode ser intencional); área útil e zona protegida continuam bloqueando.
+
+## D-011 · Imagem do cliente: original preservado, só PNG/JPEG
+O arquivo enviado é guardado sem alteração no IndexedDB do navegador (POC sem backend); a gravação usa uma máscara
+derivada. SVG é recusado no envio (nunca executamos SVG de terceiros); vetorização fica para a exportação.

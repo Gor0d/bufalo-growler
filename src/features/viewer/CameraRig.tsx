@@ -27,6 +27,8 @@ export interface CameraRigProps {
   widthUnits: number;
   /** Altura (unidades de cena) do centro da gravação, para a vista de detalhe. */
   engravingCenterY: number;
+  /** Volta completa (mm), para converter um ponto da superfície em azimute. */
+  circumferenceMm: number;
 }
 
 const DURATION_S = 0.75;
@@ -49,7 +51,7 @@ const ease = (t: number) => 1 - Math.pow(1 - t, 3);
  * Órbita 360° (mouse/toque), zoom limitado, enquadramento responsivo e vistas predefinidas.
  * Transições respeitam prefers-reduced-motion (aplicadas instantaneamente).
  */
-export function CameraRig({ heightUnits, widthUnits, engravingCenterY }: CameraRigProps) {
+export function CameraRig({ heightUnits, widthUnits, engravingCenterY, circumferenceMm }: CameraRigProps) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
@@ -58,6 +60,7 @@ export function CameraRig({ heightUnits, widthUnits, engravingCenterY }: CameraR
   const view = useViewerStore((s) => s.view);
   const viewRequest = useViewerStore((s) => s.viewRequest);
   const nudge = useViewerStore((s) => s.nudge);
+  const focus = useViewerStore((s) => s.focus);
 
   const baseDistance = useMemo(
     () => frameDistance({ heightUnits, widthUnits, fovDeg: camera.fov, aspect: size.width / Math.max(1, size.height) }),
@@ -116,6 +119,19 @@ export function CameraRig({ heightUnits, widthUnits, engravingCenterY }: CameraR
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nudge]);
+
+  // Foco num ponto da superfície: gira até ele mantendo distância e altura do alvo.
+  useEffect(() => {
+    if (!focus || !controls.current) return;
+    const g = currentGoal(camera, controls.current.target);
+    startTransition({
+      azimuth: (focus.xMm / circumferenceMm) * 2 * Math.PI,
+      polar: Math.min(g.polar, (86 * Math.PI) / 180),
+      distance: g.distance,
+      targetY: g.targetY,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   useFrame((_, dt) => {
     const a = anim.current;

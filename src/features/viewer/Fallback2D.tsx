@@ -12,6 +12,8 @@ export interface Fallback2DProps {
   surface: EngravingSurface | null;
   surfaceVersion: number;
   engravingMaterial: EngravingMaterial;
+  /** Arco (mm) que fica de frente para o observador; permite ver as costas. */
+  centerXMm: number;
   reason: string;
 }
 
@@ -41,7 +43,7 @@ function shade(ctx: CanvasRenderingContext2D, axisX: number, halfW: number, top:
  * Projeta a face frontal da máscara desenvolvida sobre a silhueta: cada coluna da tela
  * corresponde ao arco s = R·asin(x/R), então a arte comprime nas bordas como no objeto real.
  */
-function projectMask(src: HTMLCanvasElement, surface: EngravingSurface, color: string, scale: number, radiusMm: number): HTMLCanvasElement {
+function projectMask(src: HTMLCanvasElement, surface: EngravingSurface, color: string, scale: number, radiusMm: number, centerXMm: number): HTMLCanvasElement {
   const m = surface.mapping;
   const out = document.createElement("canvas");
   out.width = Math.ceil(radiusMm * 2 * scale);
@@ -52,7 +54,7 @@ function projectMask(src: HTMLCanvasElement, surface: EngravingSurface, color: s
     const xMm = (px + 0.5) / scale - radiusMm;
     const ratio = Math.max(-1, Math.min(1, xMm / radiusMm));
     const sMm = radiusMm * Math.asin(ratio);
-    const srcX = (m.circumferenceMm / 2 + sMm) * m.pxPerMm;
+    const srcX = (((m.circumferenceMm / 2 + centerXMm + sMm) * m.pxPerMm) % m.widthPx + m.widthPx) % m.widthPx;
     const srcW = Math.max(1, (m.pxPerMm / scale) / Math.max(0.15, Math.sqrt(1 - ratio * ratio)));
     ctx.drawImage(src, srcX, 0, srcW, src.height, px, 0, 1, out.height);
   }
@@ -70,7 +72,7 @@ function projectMask(src: HTMLCanvasElement, surface: EngravingSurface, color: s
   return out;
 }
 
-export function Fallback2D({ product, variant, surface, surfaceVersion, engravingMaterial, reason }: Fallback2DProps) {
+export function Fallback2D({ product, variant, surface, surfaceVersion, engravingMaterial, centerXMm, reason }: Fallback2DProps) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -112,8 +114,8 @@ export function Fallback2D({ product, variant, surface, surfaceVersion, engravin
       if (surface) {
         lctx.save();
         lctx.globalCompositeOperation = "source-atop";
-        const logo = projectMask(surface.logo, surface, variant.logoColor, scale, R);
-        const mask = projectMask(surface.mask, surface, ENGRAVING_FINISHES[engravingMaterial].color, scale, R);
+        const logo = projectMask(surface.logo, surface, variant.logoColor, scale, R, centerXMm);
+        const mask = projectMask(surface.mask, surface, ENGRAVING_FINISHES[engravingMaterial].color, scale, R, centerXMm);
         const top = toY(surface.mapping.textureHeightMm);
         lctx.drawImage(logo, axisX - R * scale, top);
         lctx.drawImage(mask, axisX - R * scale, top);
@@ -138,7 +140,7 @@ export function Fallback2D({ product, variant, surface, surfaceVersion, engravin
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [product, variant, surface, surfaceVersion, engravingMaterial]);
+  }, [product, variant, surface, surfaceVersion, engravingMaterial, centerXMm]);
 
   return (
     <div className="relative h-full w-full" data-testid="viewer-fallback">

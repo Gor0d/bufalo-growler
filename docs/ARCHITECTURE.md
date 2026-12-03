@@ -16,11 +16,19 @@ Fluxo: `EngravingConfig` (store) → `useEngravingSurface` desenha 3 canvases (g
 o viewer 3D os usa como texturas, e a prévia 2D os projeta sobre a silhueta. A ficha técnica e a exportação
 (sprints seguintes) devem reutilizar o mesmo renderer, em resolução maior.
 
-## Contrato: `EngravingConfig` (schemaVersion 1)
+## Contrato: `EngravingConfig` (schemaVersion 2)
 
-Definido em `src/features/engraving/schema.ts`. Campos: `productId`, `variantId`, `color`, `engravingType`,
-`text`, `fontId`, `artworkId`, `widthMm`, `heightMm`, `position {xMm, yMm}`, `rotation`, `engravingMaterial`,
-`approvalStatus`, `schemaVersion`.
+Definido em `src/features/engraving/schema.ts`. Nível da garrafa: `schemaVersion`, `productId`, `variantId`, `color`,
+`engravingMaterial`, `approvalStatus`, `elements[]` (máx. 8 no schema; o produto limita a 4). Cada elemento:
+`id`, `engravingType` (`text` | `image`), `text`, `fontId`, `artworkId`, `artwork {threshold, contrast, invert}`,
+`widthMm`, `heightMm`, `position {xMm, yMm}`, `rotation`. Configurações v1 (um elemento) são migradas automaticamente.
+
+- x é periódico na volta (`wrapX`): posições são normalizadas e colisões testam as cópias deslocadas de ±1 volta.
+- Imagens do cliente: só PNG/JPEG (detecção por bytes; SVG recusado), até 10 MB, 200–8000 px por lado, 40 MP.
+  O original fica intacto no IndexedDB (`bufalo-artworks`); a máscara é derivada (cinza → contraste → limiar,
+  recorte da tinta) e nunca substitui o arquivo. A config guarda só o `artworkId`.
+- Desfazer/refazer: até 60 passos; edições do mesmo controle em até 700 ms viram um passo, e um arraste na
+  garrafa vira um único passo (gesto).
 
 - Coordenadas no plano desenvolvido: x = arco a partir do centro do logotipo, y = altura a partir da base.
 - `widthMm × heightMm` é a caixa da arte antes da rotação; o texto é ajustado dentro dela preservando proporções.

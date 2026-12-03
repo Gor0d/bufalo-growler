@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const URL = "/lab/garca-500";
@@ -89,11 +90,81 @@ test("texto atualiza a gravação em tempo real", async ({ page }) => {
   await settle(page, 800);
   const after = await canvasShot(page);
   expect(after.equals(before)).toBe(false);
-  // Sem gravação: a área do texto volta a ser só pintura.
-  await page.getByText("Sem gravação").click();
+  // Remover a gravação: a área do texto volta a ser só pintura.
+  await page.getByRole("button", { name: /Remover/ }).first().click();
+  await expect(page.getByTestId("element-text")).toHaveCount(0);
   await settle(page, 800);
   const none = await canvasShot(page);
   expect(none.equals(after)).toBe(false);
+  // Desfazer traz o nome de volta.
+  await page.getByTestId("undo").click();
+  await expect(page.getByTestId("element-text")).toHaveCount(1);
+  await expect(page.getByTestId("engraving-text")).toHaveValue("Ana");
+});
+
+const fixture = (name: string) => path.join(__dirname, "fixtures", name);
+
+test("logo do cliente: envio, nome + logo juntos e posição nas costas", async ({ page }) => {
+  const problems = trackConsole(page);
+  await open3d(page);
+  await page.getByTestId("add-image").setInputFiles(fixture("logo-teste.png"));
+  await expect(page.getByTestId("element-image")).toHaveCount(1);
+  await expect(page.getByTestId("element-text")).toHaveCount(1);
+  await expect(page.getByTestId("element-editor")).toContainText("logo-teste.png");
+  // Vai para as costas (180°), longe do nome e do logotipo Búfalo.
+  await expect(page.getByTestId("element-image")).toContainText("costas");
+  await expect(page.getByTestId("engraving-status")).toHaveAttribute("data-valid", "true");
+
+  // Ajustes de monocromia e tamanho continuam válidos.
+  await page.getByTestId("artwork-threshold").fill("90");
+  await page.getByTestId("image-width").fill("60");
+  await expect(page.getByTestId("engraving-status")).toHaveAttribute("data-valid", "true");
+
+  // Persistência: a arte volta após reload (IndexedDB).
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.waitForSelector('[data-render-mode="3d"] canvas');
+  await expect(page.getByTestId("element-image")).toHaveCount(1);
+  await page.getByTestId("element-image").getByRole("button").first().click();
+  await expect(page.getByTestId("element-editor")).toContainText("logo-teste.png");
+  expect(problems).toEqual([]);
+});
+
+test("recusa SVG disfarçado e imagem pequena demais", async ({ page }) => {
+  await open3d(page);
+  await page.getByTestId("add-image").setInputFiles(fixture("falso.png"));
+  await expect(page.getByTestId("upload-problems")).toContainText(/SVG/);
+  await page.getByTestId("add-image").setInputFiles(fixture("pequena.png"));
+  await expect(page.getByTestId("upload-problems")).toContainText(/200/);
+  await expect(page.getByTestId("element-image")).toHaveCount(0);
+});
+
+test("posição em qualquer ponto da volta e arraste na garrafa", async ({ page, isMobile }) => {
+  await open3d(page);
+  await page.getByTestId("pos-x").fill("90");
+  await expect(page.getByTestId("element-text")).toContainText("lateral");
+  await page.getByTestId("pos-x").fill("-180");
+  await expect(page.getByTestId("element-text")).toContainText("costas");
+  await expect(page.getByTestId("engraving-status")).toHaveAttribute("data-valid", "true");
+  await page.getByTestId("reset-placement").click();
+  await expect(page.getByTestId("element-text")).toContainText("frente");
+
+  test.skip(isMobile, "arraste com mouse só no desktop");
+  await page.getByTestId("view-front").click();
+  await settle(page);
+  const canvas = page.locator('[data-render-mode="3d"] canvas');
+  const box = (await canvas.boundingBox())!;
+  // O nome padrão fica no centro do corpo, de frente.
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height * 0.64;
+  const before = await page.getByTestId("element-text").textContent();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y - 30, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId("element-text")).not.toHaveText(before ?? "");
+  await page.getByTestId("undo").click();
+  await expect(page.getByTestId("element-text")).toHaveText(before ?? "");
 });
 
 test("rotação com mouse e vistas predefinidas", async ({ page, isMobile }) => {

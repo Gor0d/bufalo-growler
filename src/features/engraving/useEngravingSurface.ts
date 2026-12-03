@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import type { ProductDefinition } from "@/features/product/types";
 import { getFont, type EngravingFont } from "./fonts";
 import { loadEngravingFont, type LoadedFont } from "./fontLoader";
 import { drawEngravingMask, drawGuides, drawLogoMask } from "./renderer";
 import type { EngravingConfig } from "./schema";
 import { createSurfaceMapping, type SurfaceMapping } from "./surface";
-import { hasBlockingIssues, validateEngraving } from "./validate";
+import { validateEngraving } from "./validate";
 
 export interface EngravingSurface {
   mapping: SurfaceMapping;
@@ -20,7 +21,6 @@ export interface EngravingSurfaceState {
   surface: EngravingSurface | null;
   /** Incrementa a cada redesenho; consumidores marcam texturas como sujas. */
   version: number;
-  font: LoadedFont | null;
 }
 
 function makeCanvas(m: SurfaceMapping): HTMLCanvasElement {
@@ -30,26 +30,42 @@ function makeCanvas(m: SurfaceMapping): HTMLCanvasElement {
   return c;
 }
 
-const LOGO_FONT: EngravingFont = { id: "logo-script", label: "Logo", family: "Great Vibes", weight: 400, minHeightMm: 0, licensed: false };
-
 export function useLoadedFont(font: EngravingFont | undefined): LoadedFont | null {
-  const [loaded, setLoaded] = useState<LoadedFont | null>(null);
+  const fonts = useLoadedFonts(font ? [font.id] : []);
+  return font ? (fonts.get(font.id) ?? null) : null;
+}
+
+/** Carrega as fontes pedidas; devolve as já prontas (cache compartilhado com o renderer). */
+export function useLoadedFonts(fontIds: string[]): Map<string, LoadedFont> {
+  const key = [...new Set(fontIds)].sort().join(",");
+  const [loaded, setLoaded] = useState<Map<string, LoadedFont>>(() => new Map());
   useEffect(() => {
-    if (!font) return;
+    if (!key) return;
     let alive = true;
-    void loadEngravingFont(font).then((f) => alive && setLoaded(f));
+    for (const id of key.split(",")) {
+      const def = getFont(id);
+      if (!def) continue;
+      void loadEngravingFont(def).then((f) => {
+        if (alive) setLoaded((prev) => (prev.get(id) === f ? prev : new Map(prev).set(id, f)));
+      });
+    }
     return () => {
       alive = false;
     };
-  }, [font]);
-  return font && loaded?.fontId === font.id ? loaded : null;
+  }, [key]);
+  return loaded;
 }
 
 /**
  * Mantém as máscaras (gravação, logotipo, guias) sincronizadas com a configuração.
- * Redesenho coalescido por frame: digitar rápido não gera trabalho redundante.
+ * Redesenho coalescido por frame: digitar ou arrastar rápido não gera trabalho redundante.
  */
-export function useEngravingSurface(product: ProductDefinition, config: EngravingConfig): EngravingSurfaceState {
+export function useEngravingSurface(
+  product: ProductDefinition,
+  config: EngravingConfig,
+  artworks: ArtworkMasks,
+  selectedId: string | null,
+): EngravingSurfaceState {
   const mapping = useMemo(() => createSurfaceMapping(product.engraving), [product]);
   // Canvases existem só no navegador; no servidor o viewer mostra o esqueleto.
   const surface = useMemo<EngravingSurface | null>(
@@ -57,23 +73,32 @@ export function useEngravingSurface(product: ProductDefinition, config: Engravin
     [mapping],
   );
   const [version, setVersion] = useState(0);
-  const font = useLoadedFont(getFont(config.fontId));
-  const logoFont = useLoadedFont(LOGO_FONT);
+  const fonts = useLoadedFonts(config.elements.filter((e) => e.engravingType === "text").map((e) => e.fontId));
+
+  useEffect(() => {
+    if (!surface) return;
+    const ctx = surface.logo.getContext("2d");
+    if (!ctx) return;
+    drawLogoMask(ctx, surface.mapping, product.engraving);
+  }, [surface, product]);
 
   useEffect(() => {
     if (!surface) return;
     const handle = requestAnimationFrame(() => {
       const maskCtx = surface.mask.getContext("2d");
-      const logoCtx = surface.logo.getContext("2d");
       const guidesCtx = surface.guides.getContext("2d");
-      if (!maskCtx || !logoCtx || !guidesCtx) return;
-      drawLogoMask(logoCtx, surface.mapping, product.engraving, logoFont?.css ?? null);
-      drawEngravingMask(maskCtx, surface.mapping, product.engraving, config, { fontCss: font?.css ?? null });
-      drawGuides(guidesCtx, surface.mapping, product.engraving, config, hasBlockingIssues(validateEngraving(config, product)));
+      if (!maskCtx || !guidesCtx) return;
+      drawEngravingMask(maskCtx, surface.mapping, product.engraving, config, {
+        fontCss: (id) => fonts.get(id)?.css ?? null,
+        artworks: artworks.byElement,
+      });
+      const issues = validateEngraving(config, product, { hasArtwork: artworks.hasArtwork });
+      const invalidIds = new Set(issues.filter((i) => i.severity === "error" && i.elementId).map((i) => i.elementId!));
+      drawGuides(guidesCtx, surface.mapping, product.engraving, config, { invalidIds, selectedId });
       setVersion((v) => v + 1);
     });
     return () => cancelAnimationFrame(handle);
-  }, [surface, config, font, logoFont, product]);
+  }, [surface, config, fonts, artworks, selectedId, product]);
 
-  return { surface, version, font };
+  return { surface, version };
 }

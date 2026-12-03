@@ -18,6 +18,7 @@ import type { EngravingMaterial } from "@/features/engraving/schema";
 import type { ProductDefinition, ProductVariant } from "@/features/product/types";
 import { SCENE_SCALE } from "./framing";
 import { buildLatheGeometry } from "./geometry/lathe";
+import { useSurfaceDrag, type SurfaceInteraction } from "./useSurfaceDrag";
 import { createEngravableBodyMaterial, createPowderGrainTexture, ENGRAVING_FINISHES, type EngravableUniforms } from "./materials";
 
 export interface GarcaModelProps {
@@ -28,6 +29,7 @@ export interface GarcaModelProps {
   engravingMaterial: EngravingMaterial;
   showGuides: boolean;
   showHandle: boolean;
+  interaction?: SurfaceInteraction;
 }
 
 type BodyMaterial = ReturnType<typeof createEngravableBodyMaterial>;
@@ -69,10 +71,11 @@ function canvasTexture(canvas: HTMLCanvasElement, anisotropy: number): CanvasTex
  * vedação (silicone), tampa (PP) e alça (acessório opcional, geometria ilustrativa).
  * Para trocar por GLB profissional, manter os mesmos nomes de malha e o UV métrico do corpo.
  */
-export function GarcaModel({ product, variant, surface, surfaceVersion, engravingMaterial, showGuides, showHandle }: GarcaModelProps) {
+export function GarcaModel({ product, variant, surface, surfaceVersion, engravingMaterial, showGuides, showHandle, interaction }: GarcaModelProps) {
   const invalidate = useThree((s) => s.invalidate);
   const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const uvHeightMm = product.engraving.textureHeightMm;
+  const dragHandlers = useSurfaceDrag(interaction, surface.mapping.circumferenceMm, uvHeightMm);
 
   const geometries = useMemo(
     () => ({
@@ -135,7 +138,7 @@ export function GarcaModel({ product, variant, surface, surfaceVersion, engravin
 
   return (
     <group scale={SCENE_SCALE} name="garca-500">
-      <mesh name="body" geometry={geometries.body} material={body.material} />
+      <mesh name="body" geometry={geometries.body} material={body.material} {...dragHandlers} />
       <mesh name="mouth" geometry={geometries.mouth} material={materials.mouth} />
       <mesh name="seal" geometry={geometries.seal} material={materials.seal} />
       <mesh name="lid" geometry={geometries.lid} material={materials.lid} />

@@ -1,12 +1,21 @@
 import { getVariant } from "@/features/product/garca-500";
 import type { ProductDefinition } from "@/features/product/types";
-import { ENGRAVING_SCHEMA_VERSION, type EngravingConfig } from "./schema";
+import { boxesOverlapPeriodic, boxOverlapsRectPeriodic, boundsOf, boxCorners } from "./geometry";
+import { DEFAULT_ARTWORK_SETTINGS, ENGRAVING_SCHEMA_VERSION, type EngravingConfig, type EngravingElement } from "./schema";
+import { artBox, surfacePeriod } from "./validate";
+
+type Placement = Pick<EngravingElement, "widthMm" | "heightMm" | "position" | "rotation">;
+
+export function newElementId(): string {
+  const rnd = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  return `el-${rnd.slice(0, 12)}`;
+}
 
 /**
- * Posicionamento padrão da página do produto: nome acima do logotipo, centralizado,
- * na vertical, lido de baixo para cima (rotation = -90).
+ * Posicionamento padrão da página do produto para o nome: acima do logotipo, centralizado,
+ * na vertical, lido de baixo para cima (rotation = −90).
  */
-export function defaultPlacement(product: ProductDefinition): Pick<EngravingConfig, "widthMm" | "heightMm" | "position" | "rotation"> {
+export function defaultTextPlacement(product: ProductDefinition): Placement {
   const logo = product.engraving.protectedZones.find((z) => z.id === "logo");
   const area = product.engraving.area;
   const gap = 5;
@@ -21,6 +30,70 @@ export function defaultPlacement(product: ProductDefinition): Pick<EngravingConf
   };
 }
 
+/** Imagem: por padrão nas costas (oposta ao logotipo Búfalo), centrada na altura útil. */
+export function defaultImagePlacement(product: ProductDefinition, aspect: number): Placement {
+  const area = product.engraving.area;
+  const period = surfacePeriod(product);
+  const widthMm = Math.min(45, (area.yMax - area.yMin - 10) / Math.max(aspect, 0.01));
+  const heightMm = widthMm * aspect;
+  return {
+    widthMm: round1(widthMm),
+    heightMm: round1(heightMm),
+    position: { xMm: period ? -period / 2 : 0, yMm: round1((area.yMin + area.yMax) / 2) },
+    rotation: 0,
+  };
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+/** Procura uma posição livre (dentro da área, fora das zonas protegidas e sem sobrepor outras artes). */
+function findFreePlacement(base: Placement, others: EngravingElement[], product: ProductDefinition): Placement {
+  const period = surfacePeriod(product);
+  const area = product.engraving.area;
+  const quarter = period ? period / 4 : 40;
+  const candidates = [0, period ? period / 2 : 0, quarter, -quarter, quarter / 2, -quarter / 2].map((dx) => ({
+    ...base,
+    position: { ...base.position, xMm: base.position.xMm + dx },
+  }));
+  const ok = (p: Placement) => {
+    const b = boundsOf(boxCorners(artBox(p)));
+    if (b.yMin < area.yMin || b.yMax > area.yMax) return false;
+    if (product.engraving.protectedZones.some((z) => boxOverlapsRectPeriodic(artBox(p), z, period))) return false;
+    return !others.some((o) => boxesOverlapPeriodic(artBox(p), artBox(o), period));
+  };
+  return candidates.find(ok) ?? base;
+}
+
+export function createTextElement(product: ProductDefinition, others: EngravingElement[] = [], text = ""): EngravingElement {
+  return {
+    id: newElementId(),
+    engravingType: "text",
+    text,
+    fontId: product.defaultFontId,
+    artworkId: null,
+    artwork: DEFAULT_ARTWORK_SETTINGS,
+    ...findFreePlacement(defaultTextPlacement(product), others, product),
+  };
+}
+
+export function createImageElement(
+  product: ProductDefinition,
+  artwork: { id: string; aspect: number; invert?: boolean },
+  others: EngravingElement[] = [],
+): EngravingElement {
+  return {
+    id: newElementId(),
+    engravingType: "image",
+    text: "",
+    fontId: product.defaultFontId,
+    artworkId: artwork.id,
+    artwork: { ...DEFAULT_ARTWORK_SETTINGS, invert: artwork.invert ?? false },
+    ...findFreePlacement(defaultImagePlacement(product, artwork.aspect), others, product),
+  };
+}
+
 export function createDefaultConfig(product: ProductDefinition, variantId = product.defaultVariantId): EngravingConfig {
   const variant = getVariant(product, variantId);
   return {
@@ -28,12 +101,8 @@ export function createDefaultConfig(product: ProductDefinition, variantId = prod
     productId: product.id,
     variantId: variant.id,
     color: variant.bodyColor,
-    engravingType: "text",
-    text: "Marina",
-    fontId: product.defaultFontId,
-    artworkId: null,
-    ...defaultPlacement(product),
     engravingMaterial: variant.defaultEngravingFinish,
     approvalStatus: "draft",
+    elements: [{ ...createTextElement(product, [], "Marina"), id: "el-name" }],
   };
 }

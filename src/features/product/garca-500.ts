@@ -77,6 +77,10 @@ const lidProfile = dedupe([
   { r: 0, y: 254.0 },
 ]);
 
+/** Raio de referência da parte cilíndrica e a volta completa correspondente (≈ 218,7 mm). */
+const REFERENCE_RADIUS_MM = 34.8;
+const HALF_TURN_MM = Math.PI * REFERENCE_RADIUS_MM;
+
 export const GARCA_500: ProductDefinition = {
   id: "garca-500",
   name: "Garça 500 ml",
@@ -103,11 +107,13 @@ export const GARCA_500: ProductDefinition = {
   defaultVariantId: "tiffany",
   engraving: {
     textureHeightMm: 140,
-    referenceRadiusMm: 34.8,
-    area: { xMin: -50, xMax: 50, yMin: 8, yMax: 126 },
+    referenceRadiusMm: REFERENCE_RADIUS_MM,
+    // Volta inteira na parte cilíndrica: o ombro (>130 mm) e a aresta do pé (<5 mm) ficam fora.
+    area: { xMin: -HALF_TURN_MM, xMax: HALF_TURN_MM, yMin: 8, yMax: 126 },
+    wrapX: true,
     logoBox: { xMin: -23, xMax: 23, yMin: 26, yMax: 46 },
     protectedZones: [{ id: "logo", label: "Logotipo Búfalo Growler", xMin: -26, xMax: 26, yMin: 23, yMax: 49 }],
-    limits: { minTextHeightMm: 5, maxTextLength: 24, minBoxMm: 5 },
+    limits: { minTextHeightMm: 5, maxTextLength: 24, minBoxMm: 5, maxElements: 4 },
   },
   defaultFontId: "britannic-bold",
 };

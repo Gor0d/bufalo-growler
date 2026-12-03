@@ -1,12 +1,21 @@
 import type { ProductDefinition } from "@/features/product/types";
 import { getFont } from "./fonts";
-import { boundsOf, boxCorners, boxOverlapsRect, rectContainsPoints, type OrientedBox } from "./geometry";
-import type { EngravingConfig } from "./schema";
+import {
+  boundsOf,
+  boxCorners,
+  boxesOverlapPeriodic,
+  boxOverlapsRectPeriodic,
+  rectContainsPoints,
+  wrapCoordinate,
+  type OrientedBox,
+} from "./geometry";
+import type { EngravingConfig, EngravingElement } from "./schema";
 
 export type IssueCode =
   | "UNKNOWN_PRODUCT"
   | "UNKNOWN_VARIANT"
   | "COLOR_MISMATCH"
+  | "TOO_MANY_ELEMENTS"
   | "TEXT_EMPTY"
   | "TEXT_TOO_LONG"
   | "UNKNOWN_FONT"
@@ -14,34 +23,80 @@ export type IssueCode =
   | "OUT_OF_AREA"
   | "PROTECTED_ZONE"
   | "TOO_SMALL"
-  | "TEXT_SMALL";
+  | "TEXT_SMALL"
+  | "ELEMENTS_OVERLAP";
 
 export interface EngravingIssue {
   code: IssueCode;
   severity: "error" | "warning";
   message: string;
+  elementId?: string;
 }
 
-export function artBox(config: EngravingConfig): OrientedBox {
-  return {
-    cx: config.position.xMm,
-    cy: config.position.yMm,
-    width: config.widthMm,
-    height: config.heightMm,
-    rotationDeg: config.rotation,
-  };
+export interface ValidationContext {
+  /** Informa se a arte está disponível (carregada do armazenamento). Sem contexto, só exige artworkId. */
+  hasArtwork?: (artworkId: string) => boolean;
+}
+
+export function artBox(el: Pick<EngravingElement, "position" | "widthMm" | "heightMm" | "rotation">): OrientedBox {
+  return { cx: el.position.xMm, cy: el.position.yMm, width: el.widthMm, height: el.heightMm, rotationDeg: el.rotation };
+}
+
+export function surfacePeriod(product: ProductDefinition): number | null {
+  return product.engraving.wrapX ? product.engraving.area.xMax - product.engraving.area.xMin : null;
+}
+
+/** Rótulo curto para mensagens: "Nome “Marina”" ou "Imagem". */
+export function elementLabel(el: EngravingElement): string {
+  return el.engravingType === "text" ? `Texto “${el.text.trim() || "vazio"}”` : "Imagem";
+}
+
+function validateElement(el: EngravingElement, product: ProductDefinition, ctx: ValidationContext): EngravingIssue[] {
+  const issues: EngravingIssue[] = [];
+  const spec = product.engraving;
+  const label = elementLabel(el);
+  const add = (code: IssueCode, severity: EngravingIssue["severity"], message: string) =>
+    issues.push({ code, severity, message: `${label}: ${message}`, elementId: el.id });
+
+  if (el.engravingType === "text") {
+    if (el.text.trim().length === 0) add("TEXT_EMPTY", "error", "digite o texto da gravação.");
+    if (Array.from(el.text).length > spec.limits.maxTextLength) add("TEXT_TOO_LONG", "error", `máximo de ${spec.limits.maxTextLength} caracteres.`);
+    const font = getFont(el.fontId);
+    if (!font) add("UNKNOWN_FONT", "error", "fonte não aprovada.");
+    else if (el.heightMm < font.minHeightMm)
+      add("TEXT_SMALL", "warning", `letras abaixo de ${font.minHeightMm} mm podem perder definição em ${font.label}.`);
+  } else if (!el.artworkId || (ctx.hasArtwork && !ctx.hasArtwork(el.artworkId))) {
+    add("ARTWORK_MISSING", "error", "a imagem não está disponível; envie novamente.");
+  }
+
+  if (Math.min(el.widthMm, el.heightMm) < spec.limits.minBoxMm) add("TOO_SMALL", "error", `arte menor que ${spec.limits.minBoxMm} mm.`);
+
+  const box = artBox(el);
+  const period = surfacePeriod(product);
+  const corners = boxCorners(box);
+  const inArea = period
+    ? (() => {
+        // Volta inteira: só a altura limita; a largura não pode passar de uma volta.
+        const b = boundsOf(corners);
+        return b.yMin >= spec.area.yMin - 1e-6 && b.yMax <= spec.area.yMax + 1e-6 && b.xMax - b.xMin <= period;
+      })()
+    : rectContainsPoints(spec.area, corners);
+  if (!inArea) add("OUT_OF_AREA", "error", "ultrapassa a área gravável.");
+
+  for (const zone of spec.protectedZones) {
+    if (boxOverlapsRectPeriodic(box, zone, period)) add("PROTECTED_ZONE", "error", `invade a área protegida (${zone.label}).`);
+  }
+  return issues;
 }
 
 /**
- * Regras físicas de gravação. Validação conservadora: usa a caixa da arte inteira
- * (não só a tinta), então uma configuração válida nunca encosta fora da área útil
- * nem nas áreas protegidas.
+ * Regras físicas de gravação. Conservadora: usa a caixa inteira de cada arte (não só a tinta),
+ * então uma configuração válida nunca encosta fora da área útil nem nas áreas protegidas.
  */
-export function validateEngraving(config: EngravingConfig, product: ProductDefinition): EngravingIssue[] {
+export function validateEngraving(config: EngravingConfig, product: ProductDefinition, ctx: ValidationContext = {}): EngravingIssue[] {
   const issues: EngravingIssue[] = [];
   if (config.productId !== product.id) {
-    issues.push({ code: "UNKNOWN_PRODUCT", severity: "error", message: "Configuração pertence a outro produto." });
-    return issues;
+    return [{ code: "UNKNOWN_PRODUCT", severity: "error", message: "Configuração pertence a outro produto." }];
   }
   const variant = product.variants.find((v) => v.id === config.variantId);
   if (!variant) {
@@ -49,43 +104,28 @@ export function validateEngraving(config: EngravingConfig, product: ProductDefin
   } else if (variant.bodyColor.toLowerCase() !== config.color.toLowerCase()) {
     issues.push({ code: "COLOR_MISMATCH", severity: "error", message: "A cor não corresponde à variante escolhida." });
   }
-
-  if (config.engravingType === "none") return issues;
-
-  const spec = product.engraving;
-  if (config.engravingType === "text") {
-    if (config.text.trim().length === 0) {
-      issues.push({ code: "TEXT_EMPTY", severity: "error", message: "Digite o texto da gravação." });
-    }
-    if (Array.from(config.text).length > spec.limits.maxTextLength) {
-      issues.push({ code: "TEXT_TOO_LONG", severity: "error", message: `Máximo de ${spec.limits.maxTextLength} caracteres.` });
-    }
-    const font = getFont(config.fontId);
-    if (!font) {
-      issues.push({ code: "UNKNOWN_FONT", severity: "error", message: "Fonte não aprovada." });
-    } else if (config.heightMm < font.minHeightMm) {
-      issues.push({
-        code: "TEXT_SMALL",
-        severity: "warning",
-        message: `Letras abaixo de ${font.minHeightMm} mm podem perder definição na gravação em ${font.label}.`,
-      });
-    }
+  if (config.elements.length > product.engraving.limits.maxElements) {
+    issues.push({
+      code: "TOO_MANY_ELEMENTS",
+      severity: "error",
+      message: `Máximo de ${product.engraving.limits.maxElements} gravações por garrafa.`,
+    });
   }
-  if (config.engravingType === "image" && !config.artworkId) {
-    issues.push({ code: "ARTWORK_MISSING", severity: "error", message: "Envie uma imagem para gravar." });
-  }
+  for (const el of config.elements) issues.push(...validateElement(el, product, ctx));
 
-  if (Math.min(config.widthMm, config.heightMm) < spec.limits.minBoxMm) {
-    issues.push({ code: "TOO_SMALL", severity: "error", message: `Arte menor que ${spec.limits.minBoxMm} mm.` });
-  }
-
-  const box = artBox(config);
-  if (!rectContainsPoints(spec.area, boxCorners(box))) {
-    issues.push({ code: "OUT_OF_AREA", severity: "error", message: "A arte ultrapassa a área gravável." });
-  }
-  for (const zone of spec.protectedZones) {
-    if (boxOverlapsRect(box, zone)) {
-      issues.push({ code: "PROTECTED_ZONE", severity: "error", message: `A arte invade a área protegida: ${zone.label}.` });
+  const period = surfacePeriod(product);
+  for (let i = 0; i < config.elements.length; i++) {
+    for (let j = i + 1; j < config.elements.length; j++) {
+      const a = config.elements[i]!;
+      const b = config.elements[j]!;
+      if (boxesOverlapPeriodic(artBox(a), artBox(b), period)) {
+        issues.push({
+          code: "ELEMENTS_OVERLAP",
+          severity: "warning",
+          message: `${elementLabel(a)} e ${elementLabel(b).toLowerCase()} estão sobrepostos.`,
+          elementId: b.id,
+        });
+      }
     }
   }
   return issues;
@@ -95,13 +135,21 @@ export function hasBlockingIssues(issues: EngravingIssue[]): boolean {
   return issues.some((i) => i.severity === "error");
 }
 
-/** Desloca a posição para que a caixa rotacionada fique dentro da área útil (não resolve sobreposição com zonas protegidas). */
-export function clampIntoArea(config: EngravingConfig, product: ProductDefinition): EngravingConfig["position"] {
+export function issuesFor(issues: EngravingIssue[], elementId: string): EngravingIssue[] {
+  return issues.filter((i) => i.elementId === elementId);
+}
+
+/**
+ * Mantém a caixa rotacionada dentro da área útil: em superfície periódica, x dá a volta
+ * e só a altura é limitada. Não resolve sobreposição com zonas protegidas (o usuário vê o erro).
+ */
+export function clampIntoArea(el: EngravingElement, product: ProductDefinition): EngravingElement["position"] {
   const area = product.engraving.area;
-  const b = boundsOf(boxCorners(artBox(config)));
+  const period = surfacePeriod(product);
+  const b = boundsOf(boxCorners(artBox(el)));
   let dx = 0;
   let dy = 0;
-  if (b.xMax - b.xMin <= area.xMax - area.xMin) {
+  if (!period && b.xMax - b.xMin <= area.xMax - area.xMin) {
     if (b.xMin < area.xMin) dx = area.xMin - b.xMin;
     else if (b.xMax > area.xMax) dx = area.xMax - b.xMax;
   }
@@ -109,7 +157,8 @@ export function clampIntoArea(config: EngravingConfig, product: ProductDefinitio
     if (b.yMin < area.yMin) dy = area.yMin - b.yMin;
     else if (b.yMax > area.yMax) dy = area.yMax - b.yMax;
   }
-  return { xMm: round2(config.position.xMm + dx), yMm: round2(config.position.yMm + dy) };
+  const x = el.position.xMm + dx;
+  return { xMm: round2(period ? wrapCoordinate(x, period) : x), yMm: round2(el.position.yMm + dy) };
 }
 
 function round2(n: number): number {
