@@ -2,7 +2,7 @@ import { getFont } from "@/features/engraving/fonts";
 import { ENGRAVING_FINISHES } from "@/features/engraving/finishes";
 import type { EngravingConfig, EngravingElement } from "@/features/engraving/schema";
 import { arcToDegrees, sideLabel } from "@/features/editor/surfaceLabels";
-import { getVariant } from "@/features/product/garca-500";
+import { getVariant } from "@/features/product/catalog";
 import type { ProductDefinition } from "@/features/product/types";
 
 /** Linha de resumo de uma gravação, usada na revisão e na ficha técnica. */

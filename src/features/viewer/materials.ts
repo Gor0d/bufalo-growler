@@ -4,6 +4,7 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   MeshPhysicalMaterial,
+  MeshStandardMaterial,
   NoColorSpace,
   RepeatWrapping,
   RGBAFormat,
@@ -69,6 +70,8 @@ export interface EngravableUniforms {
   uEngraveRoughness: { value: number };
   uEngraveMetalness: { value: number };
   uLogoColor: { value: Color };
+  /** Logotipo gravado no aço (linha térmica): metálico e mais liso; impresso (Garça): 0. */
+  uLogoMetal: { value: number };
   uShowGuides: { value: number };
 }
 
@@ -84,6 +87,7 @@ uniform vec3 uEngraveColor;
 uniform float uEngraveRoughness;
 uniform float uEngraveMetalness;
 uniform vec3 uLogoColor;
+uniform float uLogoMetal;
 uniform float uShowGuides;
 float bgHeight( vec2 uv ) {
   float e = texture2D( bumpMap, uv ).r;
@@ -106,18 +110,17 @@ export function buildBumpParsChunk(original: string): string {
 /**
  * Corpo pintado gravável. A máscara de gravação é o próprio bumpMap (garante vBumpMapUv no shader)
  * e também comanda a troca de cor, rugosidade e metalicidade — a arte altera o material.
+ * physical=false usa MeshStandardMaterial (sem o brilho aveludado), bem mais barato em GPUs modestas.
  */
-export function createEngravableBodyMaterial(textures: { engraveMask: Texture; logoMask: Texture; guides: Texture; grain: Texture }) {
-  const material = new MeshPhysicalMaterial({
-    color: "#888888",
-    roughness: 0.58,
-    metalness: 0,
-    sheen: 0.25,
-    sheenRoughness: 0.8,
-    sheenColor: new Color("#ffffff"),
-    bumpMap: textures.engraveMask,
-    bumpScale: 1,
-  });
+export function createEngravableBodyMaterial(
+  textures: { engraveMask: Texture; logoMask: Texture; guides: Texture; grain: Texture },
+  opts: { physical?: boolean } = {},
+) {
+  const base = { color: "#888888", roughness: 0.58, metalness: 0, bumpMap: textures.engraveMask, bumpScale: 1 };
+  const material =
+    opts.physical === false
+      ? new MeshStandardMaterial(base)
+      : new MeshPhysicalMaterial({ ...base, sheen: 0.25, sheenRoughness: 0.8, sheenColor: new Color("#ffffff") });
   const uniforms: EngravableUniforms = {
     uLogoMask: { value: textures.logoMask },
     uGuides: { value: textures.guides },
@@ -130,6 +133,7 @@ export function createEngravableBodyMaterial(textures: { engraveMask: Texture; l
     uEngraveRoughness: { value: ENGRAVING_FINISHES.steel.roughness },
     uEngraveMetalness: { value: ENGRAVING_FINISHES.steel.metalness },
     uLogoColor: { value: new Color("#ffffff") },
+    uLogoMetal: { value: 0 },
     uShowGuides: { value: 0 },
   };
   const bumpPars = buildBumpParsChunk(ShaderChunk.bumpmap_pars_fragment);
@@ -151,11 +155,13 @@ export function createEngravableBodyMaterial(textures: { engraveMask: Texture; l
       .replace(
         "#include <roughnessmap_fragment>",
         /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = mix( roughnessFactor * ( 0.9 + 0.2 * bgG ), uEngraveRoughness, bgE );`,
+        roughnessFactor = mix( roughnessFactor * ( 0.9 + 0.2 * bgG ), 0.32, bgL * uLogoMetal );
+        roughnessFactor = mix( roughnessFactor, uEngraveRoughness, bgE );`,
       )
       .replace(
         "#include <metalnessmap_fragment>",
         /* glsl */ `#include <metalnessmap_fragment>
+        metalnessFactor = mix( metalnessFactor, 1.0, bgL * uLogoMetal );
         metalnessFactor = mix( metalnessFactor, uEngraveMetalness, bgE );`,
       )
       .replace(
@@ -164,6 +170,6 @@ export function createEngravableBodyMaterial(textures: { engraveMask: Texture; l
         totalEmissiveRadiance += texture2D( uGuides, vBumpMapUv ).rgb * uShowGuides;`,
       );
   };
-  material.customProgramCacheKey = () => "bufalo-engravable-v1";
+  material.customProgramCacheKey = () => `bufalo-engravable-v2-${opts.physical === false ? "std" : "phys"}`;
   return { material, uniforms };
 }

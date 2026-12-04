@@ -2,12 +2,13 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { GARCA_500, getVariant } from "@/features/product/garca-500";
+import { accessoriesFor, getAccessory } from "@/features/product/accessories";
+import { DEFAULT_PRODUCT_ID, findProduct, getProduct, getVariant } from "@/features/product/catalog";
+import type { ProductDefinition } from "@/features/product/types";
 import { createDefaultConfig, createImageElement, createTextElement, defaultImagePlacement, defaultTextPlacement } from "./defaults";
 import { parseEngravingConfig, sanitizeEngravingText, type EngravingConfig, type EngravingElement, type EngravingMaterial } from "./schema";
 import { clampIntoArea } from "./validate";
 
-const product = GARCA_500;
 const HISTORY_LIMIT = 60;
 /** Edições do mesmo tipo dentro desta janela viram um passo só no desfazer (ex.: arrastar um slider). */
 const COALESCE_MS = 700;
@@ -27,6 +28,10 @@ export interface EngravingState {
   gesture: boolean;
 
   select: (id: string | null) => void;
+  /** Troca o modelo: começa a configuração padrão dele, levando o nome digitado e a cor (se existir no modelo). */
+  loadProduct: (productId: string) => void;
+  /** Liga/desliga um acessório (um por tipo) ou troca a cor dele. */
+  setAccessory: (id: string, on: boolean, colorId?: string | null) => void;
   setVariant: (variantId: string) => void;
   setMaterial: (material: EngravingMaterial) => void;
   addText: () => string | null;
@@ -45,9 +50,13 @@ export interface EngravingState {
   reset: () => void;
 }
 
-export const STORAGE_KEY = "bufalo.engraving.garca-500";
+export const STORAGE_KEY = "bufalo.engraving";
 
-function applyPatch(el: EngravingElement, patch: ElementPatch): EngravingElement {
+function productOf(config: EngravingConfig): ProductDefinition {
+  return findProduct(config.productId) ?? getProduct(DEFAULT_PRODUCT_ID);
+}
+
+function applyPatch(el: EngravingElement, patch: ElementPatch, product: ProductDefinition): EngravingElement {
   const next: EngravingElement = {
     ...el,
     ...patch,
@@ -75,14 +84,15 @@ export const useEngravingStore = create<EngravingState>()(
           ...extra,
         });
       };
+      const product = () => productOf(get().config);
       const mapElement = (id: string, fn: (el: EngravingElement) => EngravingElement) => {
         const { config } = get();
         return { ...config, elements: config.elements.map((e) => (e.id === id ? fn(e) : e)) };
       };
-      const canAdd = () => get().config.elements.length < product.engraving.limits.maxElements;
+      const canAdd = () => get().config.elements.length < product().engraving.limits.maxElements;
 
       return {
-        config: createDefaultConfig(product),
+        config: createDefaultConfig(getProduct(DEFAULT_PRODUCT_ID)),
         selectedId: "el-name",
         past: [],
         future: [],
@@ -93,32 +103,58 @@ export const useEngravingStore = create<EngravingState>()(
         beginGesture: () => set({ gesture: true, lastEdit: null }),
         endGesture: () => set({ gesture: false, lastEdit: null }),
         select: (selectedId) => set({ selectedId, lastEdit: null }),
+        loadProduct: (productId) => {
+          const next = findProduct(productId);
+          const { config } = get();
+          if (!next || config.productId === next.id) return;
+          const base = createDefaultConfig(next, next.variants.some((v) => v.id === config.variantId) ? config.variantId : undefined);
+          const name = config.elements.find((e) => e.engravingType === "text" && e.text.trim())?.text;
+          const elements = base.elements.map((e, i) => (i === 0 && name ? { ...e, text: name } : e));
+          const keep = new Set(accessoriesFor(next.id).map((a) => a.id));
+          set({
+            config: { ...base, elements, accessories: config.accessories.filter((a) => keep.has(a.id)) },
+            selectedId: elements[0]?.id ?? null,
+            past: [],
+            future: [],
+            lastEdit: null,
+          });
+        },
+        setAccessory: (id, on, colorId) => {
+          const def = getAccessory(id);
+          const { config } = get();
+          if (!def || !def.productIds.includes(config.productId)) return;
+          // Um acessório por tipo: escolher outra tampa troca a anterior.
+          const others = config.accessories.filter((a) => a.id !== id && getAccessory(a.id)?.kind !== def.kind);
+          const current = config.accessories.find((a) => a.id === id);
+          const color = colorId !== undefined ? colorId : (current?.colorId ?? def.colors[0]?.id ?? null);
+          commit({ ...config, accessories: on ? [...others, { id, colorId: color }] : config.accessories.filter((a) => a.id !== id) }, `accessory:${id}`);
+        },
         setVariant: (variantId) => {
-          const v = getVariant(product, variantId);
+          const v = getVariant(product(), variantId);
           commit({ ...get().config, variantId: v.id, color: v.bodyColor, engravingMaterial: v.defaultEngravingFinish }, "variant");
         },
         setMaterial: (engravingMaterial) => commit({ ...get().config, engravingMaterial }, "material"),
         addText: () => {
           if (!canAdd()) return null;
-          const el = createTextElement(product, get().config.elements);
+          const el = createTextElement(product(), get().config.elements);
           commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
           return el.id;
         },
         addImage: (artwork) => {
           if (!canAdd()) return null;
-          const el = createImageElement(product, artwork, get().config.elements);
+          const el = createImageElement(product(), artwork, get().config.elements);
           commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
           return el.id;
         },
         updateElement: (id, patch) => {
           const key = `${id}:${Object.keys(patch).sort().join(",")}`;
-          commit(mapElement(id, (el) => applyPatch(el, patch)), key);
+          commit(mapElement(id, (el) => applyPatch(el, patch, product())), key);
         },
         resizeImage: (id, widthMm) => {
           const el = get().config.elements.find((e) => e.id === id);
           if (!el) return;
           const aspect = el.heightMm / el.widthMm;
-          commit(mapElement(id, (e) => applyPatch(e, { widthMm, heightMm: Math.round(widthMm * aspect * 10) / 10 })), `${id}:size`);
+          commit(mapElement(id, (e) => applyPatch(e, { widthMm, heightMm: Math.round(widthMm * aspect * 10) / 10 }, product())), `${id}:size`);
         },
         removeElement: (id) => {
           const { config, selectedId } = get();
@@ -129,7 +165,7 @@ export const useEngravingStore = create<EngravingState>()(
           const el = get().config.elements.find((e) => e.id === id);
           if (!el) return;
           const placement =
-            el.engravingType === "text" ? defaultTextPlacement(product) : defaultImagePlacement(product, el.heightMm / el.widthMm);
+            el.engravingType === "text" ? defaultTextPlacement(product()) : defaultImagePlacement(product(), el.heightMm / el.widthMm);
           commit(mapElement(id, (e) => ({ ...e, ...placement })), `reset:${id}`);
         },
         undo: () => {
@@ -147,7 +183,7 @@ export const useEngravingStore = create<EngravingState>()(
           set({ config: next, past: [...past, config], future: future.slice(1), lastEdit: null, selectedId });
         },
         reset: () => {
-          const config = createDefaultConfig(product);
+          const config = createDefaultConfig(product());
           commit(config, "reset", { selectedId: config.elements[0]?.id ?? null });
         },
       };
@@ -163,7 +199,7 @@ export const useEngravingStore = create<EngravingState>()(
       migrate: (persisted) => persisted as { config: EngravingConfig },
       merge: (persisted, current) => {
         const parsed = parseEngravingConfig((persisted as { config?: unknown } | undefined)?.config);
-        if (!parsed || parsed.productId !== product.id) return current;
+        if (!parsed || !findProduct(parsed.productId)) return current;
         return { ...current, config: parsed, selectedId: parsed.elements[0]?.id ?? null };
       },
     },

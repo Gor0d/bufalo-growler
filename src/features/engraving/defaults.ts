@@ -1,4 +1,4 @@
-import { getVariant } from "@/features/product/garca-500";
+import { getVariant } from "@/features/product/catalog";
 import type { ProductDefinition } from "@/features/product/types";
 import { boxesOverlapPeriodic, boxOverlapsRectPeriodic, boundsOf, boxCorners } from "./geometry";
 import { DEFAULT_ARTWORK_SETTINGS, ENGRAVING_SCHEMA_VERSION, type EngravingConfig, type EngravingElement } from "./schema";
@@ -12,19 +12,32 @@ export function newElementId(): string {
 }
 
 /**
- * Posicionamento padrão da página do produto para o nome: acima do logotipo, centralizado,
- * na vertical, lido de baixo para cima (rotation = −90).
+ * Posição padrão publicada pela loja para o nome, sempre na vertical, lido de baixo para cima (rotation = −90):
+ * - Garça: acima do logotipo, centralizado.
+ * - Linha térmica: ao lado esquerdo do logotipo, começando na altura dele.
  */
 export function defaultTextPlacement(product: ProductDefinition): Placement {
-  const logo = product.engraving.protectedZones.find((z) => z.id === "logo");
-  const area = product.engraving.area;
+  const spec = product.engraving;
+  const logo = spec.protectedZones.find((z) => z.id === "logo");
+  const area = spec.area;
   const gap = 5;
+  const heightMm = 14;
+  if (spec.defaultName === "left-of-logo" && logo) {
+    const bottom = Math.max(area.yMin, spec.logoBox.yMin);
+    const length = Math.min(66, area.yMax - 4 - bottom);
+    return {
+      widthMm: length,
+      heightMm,
+      position: { xMm: logo.xMin - 2 - heightMm / 2, yMm: bottom + length / 2 },
+      rotation: -90,
+    };
+  }
   const bottom = (logo?.yMax ?? area.yMin) + gap;
   const top = area.yMax - 4;
   const length = Math.min(66, top - bottom);
   return {
     widthMm: length,
-    heightMm: 14,
+    heightMm,
     position: { xMm: logo ? (logo.xMin + logo.xMax) / 2 : 0, yMm: bottom + length / 2 },
     rotation: -90,
   };
@@ -104,5 +117,6 @@ export function createDefaultConfig(product: ProductDefinition, variantId = prod
     engravingMaterial: variant.defaultEngravingFinish,
     approvalStatus: "draft",
     elements: [{ ...createTextElement(product, [], "Marina"), id: "el-name" }],
+    accessories: [],
   };
 }

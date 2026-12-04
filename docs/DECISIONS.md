@@ -62,3 +62,23 @@ arte cortada ao meio.
 O protótipo usa a marca do cliente antes do contrato. Na Vercel, `DEMO_PASSWORD` liga HTTP Basic em todo o site
 (`src/proxy.ts`); além disso noindex, robots bloqueando tudo e CSP restrita à própria origem.
 
+## D-015 · Dois perfis de qualidade decididos antes do canvas (2026-12-04)
+Totens de loja e celulares antigos travam com a cena completa. O perfil é decidido por sinais baratos do aparelho
+(nome da GPU, memória, núcleos, limite de textura, economia de dados) antes de criar o canvas, porque trocar
+material e texturas depois custa mais do que acertar de início. Só a resolução cai durante o uso, uma vez. O endereço
+pode forçar o perfil (`?qualidade=`), para configurar um totem sem depender da detecção.
+
+## D-016 · Um gerador para a linha térmica
+Buba, Murrah, Harpuri e Jafarabadi têm a mesma construção (anéis de inox, corpo pintado, tampa com alça), então
+são um gerador paramétrico com medidas oficiais de altura e diâmetro e partes estimadas das fotos. Altura e raio são
+escalados separadamente porque a perspectiva das fotos não fecha as duas medidas.
+
+## D-017 · Acessórios na configuração, um por tipo
+`accessories` entrou no `EngravingConfig` com padrão vazio (configurações antigas continuam válidas). Um por tipo,
+como na vida real (uma tampa, uma base). Mudar acessório depois de aprovar volta para rascunho. Preços são referência
+copiada da loja e mostrados como tal; nada é enviado ao carrinho. A base que cobre a gravação gera aviso, não erro.
+
+## D-018 · Modo quiosque apaga a sessão em vez de só voltar ao início
+No totem, o próximo cliente não pode ver o nome nem a imagem do anterior. Após inatividade, o app apaga store,
+`localStorage` e IndexedDB e volta ao início. Downloads ficam escondidos porque o arquivo iria para o totem.
+

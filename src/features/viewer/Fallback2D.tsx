@@ -3,8 +3,10 @@
 import { useEffect, useRef } from "react";
 import type { EngravingMaterial } from "@/features/engraving/schema";
 import type { EngravingSurface } from "@/features/engraving/useEngravingSurface";
-import type { ProductDefinition, ProductVariant, ProfilePoint } from "@/features/product/types";
+import type { SelectedAccessory } from "@/features/product/accessories";
+import type { LidHandleSpec, ProductDefinition, ProductVariant, ProfilePoint } from "@/features/product/types";
 import { ENGRAVING_FINISHES } from "@/features/engraving/finishes";
+import { siliconeBaseProfile } from "./geometry/parts";
 
 export interface Fallback2DProps {
   product: ProductDefinition;
@@ -12,6 +14,7 @@ export interface Fallback2DProps {
   surface: EngravingSurface | null;
   surfaceVersion: number;
   engravingMaterial: EngravingMaterial;
+  accessories: SelectedAccessory[];
   /** Arco (mm) que fica de frente para o observador; permite ver as costas. */
   centerXMm: number;
   reason: string;
@@ -21,6 +24,27 @@ function silhouette(ctx: CanvasRenderingContext2D, profile: ProfilePoint[], toX:
   ctx.beginPath();
   profile.forEach((p, i) => (i === 0 ? ctx.moveTo(axisX + toX(p.r), toY(p.y)) : ctx.lineTo(axisX + toX(p.r), toY(p.y))));
   for (let i = profile.length - 1; i >= 0; i--) ctx.lineTo(axisX - toX(profile[i]!.r), toY(profile[i]!.y));
+  ctx.closePath();
+}
+
+/** Alça da tampa vista de frente (U invertido). */
+function lidHandlePath(ctx: CanvasRenderingContext2D, h: LidHandleSpec, toX: (r: number) => number, toY: (y: number) => number, axisX: number) {
+  const W = h.widthMm / 2;
+  const xi = W - h.postMm;
+  const top = h.baseYMm + h.heightMm;
+  const yi = top - h.barMm;
+  const r = Math.min(h.cornerRadiusMm, W - 1);
+  ctx.beginPath();
+  ctx.moveTo(axisX - toX(W), toY(h.baseYMm));
+  ctx.lineTo(axisX - toX(W), toY(top - r));
+  ctx.quadraticCurveTo(axisX - toX(W), toY(top), axisX - toX(W - r), toY(top));
+  ctx.lineTo(axisX + toX(W - r), toY(top));
+  ctx.quadraticCurveTo(axisX + toX(W), toY(top), axisX + toX(W), toY(top - r));
+  ctx.lineTo(axisX + toX(W), toY(h.baseYMm));
+  ctx.lineTo(axisX + toX(xi), toY(h.baseYMm));
+  ctx.lineTo(axisX + toX(xi), toY(yi));
+  ctx.lineTo(axisX - toX(xi), toY(yi));
+  ctx.lineTo(axisX - toX(xi), toY(h.baseYMm));
   ctx.closePath();
 }
 
@@ -72,7 +96,7 @@ function projectMask(src: HTMLCanvasElement, surface: EngravingSurface, color: s
   return out;
 }
 
-export function Fallback2D({ product, variant, surface, surfaceVersion, engravingMaterial, centerXMm, reason }: Fallback2DProps) {
+export function Fallback2D({ product, variant, surface, surfaceVersion, engravingMaterial, accessories, centerXMm, reason }: Fallback2DProps) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -87,11 +111,14 @@ export function Fallback2D({ product, variant, surface, surfaceVersion, engravin
       if (!ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const H = product.officialDimensions.heightMm;
-      const scale = Math.min((canvas.height * 0.86) / H, (canvas.width * 0.8) / product.officialDimensions.diameterMm);
+      const bodyR = product.officialDimensions.diameterMm / 2;
+      const base = accessories.find((a) => a.def.kind === "silicone-base");
+      const lift = base ? 1.6 : 0;
+      const scale = Math.min((canvas.height * 0.86) / (H + lift), (canvas.width * 0.8) / product.officialDimensions.diameterMm);
       const axisX = canvas.width / 2;
       const baseY = canvas.height * 0.93;
       const toX = (r: number) => r * scale;
-      const toY = (y: number) => baseY - y * scale;
+      const toY = (y: number) => baseY - (y + lift) * scale;
 
       // Sombra de contato.
       ctx.save();
@@ -121,18 +148,30 @@ export function Fallback2D({ product, variant, surface, surfaceVersion, engravin
         lctx.drawImage(mask, axisX - R * scale, top);
         lctx.restore();
       }
-      shade(lctx, axisX, 35 * scale, toY(H), baseY);
+      shade(lctx, axisX, bodyR * scale, toY(H), baseY);
       ctx.drawImage(layer, 0, 0);
 
-      for (const [profile, color] of [
-        [product.profiles.seal, "#141414"],
-        [product.profiles.lid, variant.lidColor],
-      ] as const) {
+      const parts: Array<[ProfilePoint[], string, number]> = [
+        ...(product.profiles.steel ?? []).map((p): [ProfilePoint[], string, number] => [p, "#c9ccd0", bodyR]),
+        ...(product.profiles.mouth ? [[product.profiles.mouth, "#c9ccd0", 20] as [ProfilePoint[], string, number]] : []),
+        ...(product.profiles.seal ? [[product.profiles.seal, "#141414", 23] as [ProfilePoint[], string, number]] : []),
+        [product.profiles.lid, variant.lidColor, 38],
+      ];
+      if (base) parts.push([siliconeBaseProfile(bodyR).map((p) => ({ r: p.r, y: p.y })), base.color?.hex ?? "#2b2b2e", bodyR + 2]);
+      for (const [profile, color, half] of parts) {
         lctx.clearRect(0, 0, layer.width, layer.height);
         silhouette(lctx, profile, toX, toY, axisX);
         lctx.fillStyle = color;
         lctx.fill();
-        shade(lctx, axisX, 23 * scale, toY(H), baseY);
+        shade(lctx, axisX, half * scale, toY(H), baseY);
+        ctx.drawImage(layer, 0, 0);
+      }
+      if (product.lidHandle) {
+        lctx.clearRect(0, 0, layer.width, layer.height);
+        lidHandlePath(lctx, product.lidHandle, toX, toY, axisX);
+        lctx.fillStyle = variant.lidColor;
+        lctx.fill();
+        shade(lctx, axisX, (product.lidHandle.widthMm / 2) * scale, toY(H), baseY);
         ctx.drawImage(layer, 0, 0);
       }
     };
@@ -140,7 +179,7 @@ export function Fallback2D({ product, variant, surface, surfaceVersion, engravin
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [product, variant, surface, surfaceVersion, engravingMaterial, centerXMm]);
+  }, [product, variant, surface, surfaceVersion, engravingMaterial, accessories, centerXMm]);
 
   return (
     <div className="relative h-full w-full" data-testid="viewer-fallback">

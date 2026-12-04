@@ -1,5 +1,6 @@
+import { BUFALO_BADGE } from "@/features/product/assets/bufalo-badge";
 import { BUFALO_LOGO } from "@/features/product/assets/bufalo-logo";
-import type { EngravingSpec } from "@/features/product/types";
+import type { BrandMarkId, EngravingSpec } from "@/features/product/types";
 import { boundsOf, boxCorners } from "./geometry";
 import { fitTextToBox, type InkMetrics } from "./layout";
 import type { EngravingConfig, EngravingElement } from "./schema";
@@ -111,26 +112,42 @@ export function drawEngravingMask(
   ctx.restore();
 }
 
-let logoPath: Path2D | null = null;
+const MARKS: Record<BrandMarkId, { width: number; height: number; path: string }> = { script: BUFALO_LOGO, badge: BUFALO_BADGE };
+const markPaths = new Map<BrandMarkId, Path2D>();
+
+/** Path2D de uma marca Búfalo (também usado no relevo da base de silicone). */
+export function brandMarkPath(id: BrandMarkId): { path: Path2D; width: number; height: number } {
+  const mark = MARKS[id];
+  let path = markPaths.get(id);
+  if (!path) {
+    path = new Path2D(mark.path);
+    markPaths.set(id, path);
+  }
+  return { path, width: mark.width, height: mark.height };
+}
+
+/** Desenha a marca centrada na caixa (px), preservando proporções. */
+export function drawBrandMark(ctx: CanvasRenderingContext2D, id: BrandMarkId, box: { x: number; y: number; w: number; h: number }, color = "#fff") {
+  const { path, width, height } = brandMarkPath(id);
+  const scale = Math.min(box.w / width, box.h / height);
+  ctx.save();
+  ctx.translate(box.x + (box.w - width * scale) / 2, box.y + (box.h - height * scale) / 2);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = color;
+  ctx.fill(path, "evenodd");
+  ctx.restore();
+}
 
 /**
- * Logotipo original (script + búfalo), vetorizado da referência do cliente.
- * Ajustado à caixa do logo preservando proporções, alinhado à esquerda como no produto.
+ * Logotipo original do modelo (script na Garça, búfalo com texto na linha térmica), vetorizado de
+ * referências públicas. Ajustado à caixa do logo preservando proporções.
  */
 export function drawLogoMask(ctx: CanvasRenderingContext2D, m: SurfaceMapping, spec: EngravingSpec): void {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, m.widthPx, m.heightPx);
-  logoPath ??= new Path2D(BUFALO_LOGO.path);
-  const box = rectToPx(m, spec.logoBox);
-  const scale = Math.min(box.w / BUFALO_LOGO.width, box.h / BUFALO_LOGO.height);
-  const w = BUFALO_LOGO.width * scale;
-  const h = BUFALO_LOGO.height * scale;
-  ctx.translate(box.x + (box.w - w) / 2, box.y + (box.h - h) / 2);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#fff";
-  ctx.fill(logoPath, "evenodd");
+  drawBrandMark(ctx, spec.logoMark, rectToPx(m, spec.logoBox));
   ctx.restore();
 }
 

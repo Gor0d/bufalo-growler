@@ -1,13 +1,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import type { EngravingConfig } from "@/features/engraving/schema";
 import { useEngravingSurface } from "@/features/engraving/useEngravingSurface";
-import { getVariant } from "@/features/product/garca-500";
+import { resolveAccessories } from "@/features/product/accessories";
+import { getVariant } from "@/features/product/catalog";
 import type { ProductDefinition } from "@/features/product/types";
 import { Fallback2D } from "./Fallback2D";
+import { QUALITY, decideQuality, probeDevice, qualityOverride, type QualityDecision } from "./quality";
 import { VIEW_PRESETS, useViewerStore } from "./viewerStore";
 import type { SurfaceInteraction } from "./useSurfaceDrag";
 import { detectWebGL } from "./webgl";
@@ -32,6 +34,13 @@ function readSupport(): Support {
   const forced2d = new URLSearchParams(window.location.search).get("render") === "2d";
   cachedSupport = !forced2d && detectWebGL() ? "webgl" : "none";
   return cachedSupport;
+}
+
+let cachedQuality: QualityDecision | null = null;
+/** Decide uma vez por carregamento (sinais do aparelho + ?qualidade=). */
+function readQuality(): QualityDecision {
+  cachedQuality ??= decideQuality(probeDevice(), qualityOverride());
+  return cachedQuality;
 }
 const noopSubscribe = () => () => {};
 
@@ -64,11 +73,17 @@ export interface ProductViewerProps {
  */
 export function ProductViewer({ product, config, artworks, selectedId, interaction, className }: ProductViewerProps) {
   const support = useSyncExternalStore(noopSubscribe, readSupport, () => "pending" as Support);
+  const decision = useViewerStore((s) => s.quality);
+  const quality = QUALITY[decision?.tier ?? "alta"];
   const [contextLost, setContextLost] = useState(false);
-  const { surface, version } = useEngravingSurface(product, config, artworks, selectedId);
+  const { surface, version } = useEngravingSurface(product, config, artworks, selectedId, quality.maskWidthPx);
+  const accessories = useMemo(() => resolveAccessories(config.accessories, product.id), [config.accessories, product.id]);
+
+  useEffect(() => {
+    if (support === "webgl" && !useViewerStore.getState().quality) useViewerStore.getState().setQuality(readQuality());
+  }, [support]);
   const selected = config.elements.find((e) => e.id === selectedId) ?? config.elements[0];
   const showGuides = useViewerStore((s) => s.showGuides);
-  const showHandle = useViewerStore((s) => s.showHandle);
   const setView = useViewerStore((s) => s.setView);
   const requestNudge = useViewerStore((s) => s.requestNudge);
   const variant = getVariant(product, config.variantId);
@@ -80,6 +95,7 @@ export function ProductViewer({ product, config, artworks, selectedId, interacti
       surface={surface}
       surfaceVersion={version}
       engravingMaterial={config.engravingMaterial}
+      accessories={accessories}
       centerXMm={selected?.position.xMm ?? 0}
       reason={reason}
     />
@@ -104,7 +120,7 @@ export function ProductViewer({ product, config, artworks, selectedId, interacti
   };
 
   let content: ReactNode;
-  if (support === "pending" || !surface) content = <ViewerSkeleton />;
+  if (support === "pending" || !surface || (support === "webgl" && !decision)) content = <ViewerSkeleton />;
   else if (support === "none") content = fallback("Prévia 2D: este navegador não oferece WebGL.");
   else if (contextLost) content = fallback("Prévia 2D: o contexto gráfico foi perdido.");
   else
@@ -118,7 +134,8 @@ export function ProductViewer({ product, config, artworks, selectedId, interacti
           engravingMaterial={config.engravingMaterial}
           engravingCenterYMm={selected?.position.yMm ?? product.officialDimensions.heightMm / 3}
           showGuides={showGuides}
-          showHandle={showHandle}
+          accessories={accessories}
+          quality={quality}
           interaction={interaction}
           onContextLost={() => setContextLost(true)}
         />
@@ -136,6 +153,7 @@ export function ProductViewer({ product, config, artworks, selectedId, interacti
       onKeyDown={onKeyDown}
       data-testid="product-viewer"
       data-render-mode={support === "webgl" && !contextLost ? "3d" : support === "pending" ? "pending" : "2d"}
+      data-quality={support === "webgl" ? quality.tier : undefined}
     >
       {content}
       <p id="viewer-help" className="sr-only">

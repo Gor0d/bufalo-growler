@@ -85,6 +85,9 @@ export const GARCA_500: ProductDefinition = {
   id: "garca-500",
   name: "Garça 500 ml",
   capacityMl: 500,
+  tagline: "Garrafa térmica de linhas suaves, tampa de rosca",
+  family: "garca",
+  storePath: "/garrafa-garca-500ml",
   officialDimensions: {
     heightMm: 254,
     diameterMm: 70,
@@ -96,6 +99,7 @@ export const GARCA_500: ProductDefinition = {
     notes: "Perfil de revolução estimado a partir de fotos; não é réplica exata.",
   },
   profiles: { body: bodyProfile, mouth: mouthProfile, seal: sealProfile, lid: lidProfile },
+  neck: { yMm: 211.5, radiusMm: 19.1 },
   variants: [
     { id: "magenta", name: "Magenta", bodyColor: "#5e2039", lidColor: "#9ec3ef", logoColor: "#9ec3ef", defaultEngravingFinish: "darkened", logoRelief: false },
     { id: "ceu", name: "Céu", bodyColor: "#aec8e6", lidColor: "#6a1f46", logoColor: "#6a1f46", defaultEngravingFinish: "steel", logoRelief: false },
@@ -113,19 +117,10 @@ export const GARCA_500: ProductDefinition = {
     wrapX: true,
     logoBox: { xMin: -23, xMax: 23, yMin: 26, yMax: 46 },
     protectedZones: [{ id: "logo", label: "Logotipo Búfalo Growler", xMin: -26, xMax: 26, yMin: 23, yMax: 49 }],
+    logoMark: "script",
+    logoEtched: false,
+    defaultName: "above-logo",
     limits: { minTextHeightMm: 5, maxTextLength: 24, minBoxMm: 5, maxElements: 4 },
   },
   defaultFontId: "britannic-bold",
 };
-
-export const PRODUCTS: Record<string, ProductDefinition> = { [GARCA_500.id]: GARCA_500 };
-
-export function getProduct(id: string): ProductDefinition {
-  const p = PRODUCTS[id];
-  if (!p) throw new Error(`Produto desconhecido: ${id}`);
-  return p;
-}
-
-export function getVariant(product: ProductDefinition, variantId: string) {
-  return product.variants.find((v) => v.id === variantId) ?? product.variants.find((v) => v.id === product.defaultVariantId)!;
-}

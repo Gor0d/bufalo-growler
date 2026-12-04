@@ -52,3 +52,8 @@ export function loadArtwork(id: string): Promise<ArtworkRecord | undefined> {
 export function newArtworkId(): string {
   return `art-${(globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)).slice(0, 16)}`;
 }
+
+/** Apaga todas as artes guardadas neste navegador (fim de atendimento no quiosque). */
+export function clearArtworks(): Promise<undefined> {
+  return tx("readwrite", (s) => s.clear() as IDBRequest<undefined>);
+}

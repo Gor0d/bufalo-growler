@@ -9,7 +9,7 @@ Rota: `/lab/garca-500`
 | Item | Estado | Evidência |
 |---|---|---|
 | Modelo procedural da Garça (corpo, boca, vedação, tampa) com medidas oficiais 254 × 70 mm | ✅ | `garca-500.test.ts` |
-| Malhas separadas (body, mouth, seal, lid, handle) | ✅ | `GarcaModel.tsx` |
+| Malhas separadas (body, mouth, seal, lid, handle) | ✅ | `BottleModel.tsx` |
 | UV métrico (mm) e normais analíticas | ✅ | `lathe.test.ts` |
 | PBR: pintura fosca com grão, inox exposto, PP, silicone | ✅ | screenshots |
 | Iluminação de estúdio local e sombra de contato | ✅ | screenshots |
@@ -24,7 +24,7 @@ Rota: `/lab/garca-500`
 | Fallback 2D sem WebGL (mesmo perfil e mesma máscara, projeção cilíndrica) | ✅ | E2E `?render=2d` |
 | Configuração reproduzível após reload | ✅ | E2E |
 | prefers-reduced-motion (vistas sem animação) | ✅ | código; sem E2E dedicado |
-| Alça de silicone | 🟡 | forma ilustrativa; falta referência do acessório |
+| Alça de silicone | ✅ | anel no gargalo + laço, a partir das fotos da loja (Ø 33 mm); virou acessório opcional |
 | Logotipo original (script + búfalo) | 🟡 | vetorizado da imagem do cliente; falta o vetor oficial em alta resolução |
 | Britannic Bold | 🟡 | fonte licenciada não embarcada; prévia aproximada |
 
@@ -47,6 +47,24 @@ Pendente com a produção: importar SVG/JPEG no software do laser e conferir esc
 Cor → Gravação → Revisão (4 vistas + resumo + aceite) → Aprovação (arquivos + ficha + pedido simulado).
 Editar depois de aprovar volta para rascunho e bloqueia a etapa de aprovação. Checkout é simulação: gera um
 protocolo `SIM-…` local, sem pedido nem pagamento. Pronto para publicação na Vercel (ver README).
+
+## Sprint 03b — mais modelos, acessórios e aparelhos fracos · ✅ (preços de referência 🎭)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Térmicas Buba 355, Murrah 540, Harpuri 750, Jafarabadi 1L (procedurais, medidas oficiais) | ✅ | `catalog.test.ts`, screenshots |
+| Rotas `/personalizar/[modelo]` e `/lab/[modelo]`, troca de modelo levando o nome | ✅ | E2E "térmica…", `store.test.ts` |
+| Logotipo em selo gravado no inox das térmicas; nome à esquerda do logo (padrão da loja) | ✅ | screenshots, `catalog.test.ts` |
+| Acessórios: alça de silicone (Garça), bases de silicone, tampas extras; um por tipo | ✅ | E2E, `store.test.ts` |
+| Alça e bases na prévia 3D; tampas extras só na lista | 🟡 | tampas extras sem modelo 3D |
+| Aviso quando a base de silicone cobre a gravação | ✅ | `catalog.test.ts`, E2E |
+| Preços dos acessórios | 🎭 | referência da loja em 04/12/2026; nada vai para o carrinho real |
+| Qualidade "leve" automática (GPU antiga, software, pouca memória/núcleos, economia de dados) | ✅ | `quality.test.ts` |
+| Rebaixar a resolução quando o giro fica lento (> 45 ms/quadro) | ✅ | código; sem E2E dedicado |
+| Modo quiosque: sem downloads, aviso de inatividade e limpeza da sessão do cliente | ✅ | E2E "quiosque…" |
+
+Limitações: a qualidade "leve" foi testada em SwiftShader e numa GeForce G210; falta conferir no totem real da
+loja e em celulares Android de entrada. Medidas das partes das térmicas são estimadas (`PRODUCT-TERMICAS.md`).
 
 ## Sprint 04 — experiência NFC `/connect/[publicId]` · ⬜
 IDs públicos aleatórios, passaporte digital, conservação, garantia 🎭, mensagem de presente, contato em caso de

@@ -4,12 +4,15 @@
 
 ```
 src/features/
-  product/      Catálogo: perfis de revolução (mm), variantes, áreas de gravação. Sem dependências de UI.
+  product/      Catálogo (`catalog.ts`): Garça (`garca-500.ts`), térmicas (`termica.ts`, um gerador para os 4 modelos),
+                acessórios (`accessories.ts`). Perfis de revolução (mm), variantes, áreas de gravação. Sem UI.
   engraving/    Motor de gravação, independente do viewer:
                 schema (Zod), validação geométrica, mapeamento mm↔px, layout de texto,
                 renderer de máscaras em canvas, store persistida (Zustand), carregamento de fontes.
   viewer/       Viewer 3D reutilizável (R3F) + prévia 2D. Consome a superfície de gravação; não conhece o editor.
-  lab/          Página técnica do Sprint 01 (/lab/garca-500).
+  lab/          Página técnica (/lab/[modelo]).
+  journey/      Jornada do cliente (/personalizar/[modelo]), etapa de acessórios, aprovação e arquivos.
+  kiosk/        Modo quiosque: aviso de inatividade e limpeza da sessão do cliente.
 ```
 
 Fluxo: `EngravingConfig` (store) → `useEngravingSurface` desenha 3 canvases (gravação, logo, guias) →
@@ -70,6 +73,22 @@ então nada é desenhado fora da área autorizada mesmo com estado inválido.
 
 ## Performance
 
+Dois perfis (`viewer/quality.ts`), escolhidos uma vez por aba antes de montar o canvas:
+
+| | alta | leve |
+|---|---|---|
+| devicePixelRatio | até 2 | até 1,5 |
+| Textura de gravação | 2048 px | 1024 px |
+| Material da pintura | Physical (aveludado) | Standard |
+| Segmentos das peças | 100% | 60% |
+| Sombra / ambiente | 512 / 256 | 256 / 64 |
+
+Vai para "leve" se houver qualquer sinal: renderização por software ou sem aceleração, GPU antiga conhecida,
+≤ 3 GB de memória, ≤ 2 núcleos, textura máxima < 8192 ou economia de dados. Em "alta", se o giro ficar lento
+(mediana > 45 ms por quadro), a resolução cai para 1× uma vez. Os arquivos de produção não dependem do perfil.
+
+- Sem `preserveDrawingBuffer`: as vistas da revisão são lidas no mesmo quadro em que são desenhadas.
+- Por edição, só a textura de gravação volta para a GPU; guias só quando visíveis; o logo é desenhado uma vez.
 - Motor 3D (three, R3F, drei) só em chunk carregado sob demanda (`next/dynamic`); carregamento inicial da página: ~216 KB de JS gzip.
 - `frameloop="demand"`: só renderiza quando algo muda.
 - Ambiente de estúdio gerado localmente (Lightformers), sem HDR externo. Sombra de contato renderizada uma vez.

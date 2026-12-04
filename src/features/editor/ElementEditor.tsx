@@ -7,19 +7,18 @@ import { ENGRAVING_FONTS } from "@/features/engraving/fonts";
 import type { EngravingElement } from "@/features/engraving/schema";
 import { useEngravingStore } from "@/features/engraving/store";
 import { useFontStatus } from "@/features/engraving/useFontStatus";
-import { GARCA_500 } from "@/features/product/garca-500";
+import { useProduct } from "@/features/engraving/useProduct";
 import { useViewerStore } from "@/features/viewer/viewerStore";
 import { ArtworkThumb } from "./ElementList";
 import { arcToDegrees, degreesToArc, sideLabel } from "./surfaceLabels";
-
-const product = GARCA_500;
-const circumference = 2 * Math.PI * product.engraving.referenceRadiusMm;
 
 export function ElementEditor({ el, artworks }: { el: EngravingElement; artworks: ArtworkMasks }) {
   const update = useEngravingStore((s) => s.updateElement);
   const resizeImage = useEngravingStore((s) => s.resizeImage);
   const resetPlacement = useEngravingStore((s) => s.resetPlacement);
   const focusOn = useViewerStore((s) => s.focusOn);
+  const product = useProduct();
+  const circumference = 2 * Math.PI * product.engraving.referenceRadiusMm;
   const area = product.engraving.area;
   const limits = product.engraving.limits;
   const deg = arcToDegrees(el.position.xMm, circumference);
@@ -76,6 +75,7 @@ export function ElementEditor({ el, artworks }: { el: EngravingElement; artworks
 function TextFields({ el }: { el: EngravingElement }) {
   const update = useEngravingStore((s) => s.updateElement);
   const fontStatus = useFontStatus(el.fontId);
+  const product = useProduct();
   const limits = product.engraving.limits;
   return (
     <>

@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import type { EngravingConfig } from "@/features/engraving/schema";
-import { getVariant } from "@/features/product/garca-500";
+import { endCustomerSession } from "@/features/kiosk/kiosk";
+import { formatBrl, resolveAccessories } from "@/features/product/accessories";
+import { getVariant } from "@/features/product/catalog";
 import type { ProductDefinition } from "@/features/product/types";
 import { bandToJpeg, bandToSvg, downloadBlob, renderProductionBand, type ProductionBand } from "@/features/production/productionFiles";
 import { useViewerStore } from "@/features/viewer/viewerStore";
@@ -20,14 +23,18 @@ export function ProductionPanel({
   config,
   artworks,
   approvedAt,
+  kiosk = false,
   onEdit,
 }: {
   product: ProductDefinition;
   config: EngravingConfig;
   artworks: ArtworkMasks;
   approvedAt: string | null;
+  /** No totem: sem downloads; depois do pedido, encerra o atendimento. */
+  kiosk?: boolean;
   onEdit: () => void;
 }) {
+  const router = useRouter();
   const approved = config.approvalStatus === "approved";
   const snapshots = useViewerStore((s) => s.snapshots);
   const [band, setBand] = useState<{ band: ProductionBand; png: string } | null>(null);
@@ -36,7 +43,9 @@ export function ProductionPanel({
   const [protocol, setProtocol] = useState<string | null>(null);
   const variant = getVariant(product, config.variantId);
   const hasEngraving = config.elements.length > 0;
-  const baseName = `garca-500-${variant.id}`;
+  const baseName = `${product.id}-${variant.id}`;
+  const accessories = resolveAccessories(config.accessories, product.id);
+  const accessoriesTotal = accessories.reduce((sum, a) => sum + a.def.priceBrl, 0);
 
   useEffect(() => {
     if (!approved || !hasEngraving) return;
@@ -125,7 +134,28 @@ export function ProductionPanel({
         <p className="mt-5 text-sm">Garrafa lisa: não há arquivo de gravação.</p>
       )}
 
-      <div className="mt-5 space-y-2">
+      {accessories.length > 0 && (
+        <div className="mt-5 rounded-md border border-line px-4 py-3 text-sm" data-testid="approval-accessories">
+          <p className="text-2xs font-semibold tracking-[0.14em] text-ink-muted uppercase">Acessórios</p>
+          <ul className="mt-1.5 space-y-1">
+            {accessories.map((a) => (
+              <li key={a.def.id} className="flex justify-between gap-3">
+                <span>
+                  {a.def.name}
+                  {a.color ? ` · ${a.color.name}` : ""}
+                </span>
+                <span className="tabular-nums text-ink-muted">{formatBrl(a.def.priceBrl)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 flex justify-between border-t border-line pt-1.5 font-medium">
+            <span>Subtotal de acessórios</span>
+            <span className="tabular-nums">{formatBrl(accessoriesTotal)}</span>
+          </p>
+        </div>
+      )}
+
+      <div className={`mt-5 space-y-2 ${kiosk ? "hidden" : ""}`} data-testid="production-files">
         {hasEngraving && (
           <>
             <button type="button" className={fileBtn} disabled={!band || busy !== null} onClick={() => void download("jpeg")} data-testid="download-jpeg">
@@ -168,6 +198,16 @@ export function ProductionPanel({
               Simulação: nenhum pedido foi criado na loja e nenhum pagamento foi processado. Na versão final, este passo leva ao carrinho da
               Búfalo Growler com a arte aprovada anexada.
             </p>
+            {kiosk && (
+              <button
+                type="button"
+                onClick={() => void endCustomerSession().then(() => router.push("/"))}
+                data-testid="kiosk-new-session"
+                className="mt-4 w-full rounded-full bg-ink px-6 py-3 text-sm font-medium text-paper"
+              >
+                Novo atendimento
+              </button>
+            )}
           </div>
         ) : (
           <button
@@ -179,9 +219,11 @@ export function ProductionPanel({
             Enviar pedido (simulação)
           </button>
         )}
-        <button type="button" onClick={onEdit} className="mt-3 w-full text-center text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline">
-          Editar a arte
-        </button>
+        {!(kiosk && protocol) && (
+          <button type="button" onClick={onEdit} className="mt-3 w-full text-center text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline">
+            Editar a arte
+          </button>
+        )}
       </div>
 
       {createPortal(
@@ -189,6 +231,7 @@ export function ProductionPanel({
           product={product}
           config={config}
           artworks={artworks}
+          accessories={accessories}
           snapshots={snapshots?.images ?? []}
           data={{
             bandPng: band?.png ?? null,

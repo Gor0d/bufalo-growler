@@ -65,22 +65,21 @@ export function useEngravingSurface(
   config: EngravingConfig,
   artworks: ArtworkMasks,
   selectedId: string | null,
+  /** Largura da textura (px) para a volta inteira: menor em aparelhos modestos. */
+  widthPx = 2048,
 ): EngravingSurfaceState {
-  const mapping = useMemo(() => createSurfaceMapping(product.engraving), [product]);
+  const mapping = useMemo(() => createSurfaceMapping(product.engraving, widthPx), [product, widthPx]);
   // Canvases existem só no navegador; no servidor o viewer mostra o esqueleto.
-  const surface = useMemo<EngravingSurface | null>(
-    () => (typeof document === "undefined" ? null : { mapping, mask: makeCanvas(mapping), logo: makeCanvas(mapping), guides: makeCanvas(mapping) }),
-    [mapping],
-  );
+  // O logotipo não muda: é desenhado uma vez, antes de a textura subir para a GPU.
+  const surface = useMemo<EngravingSurface | null>(() => {
+    if (typeof document === "undefined") return null;
+    const logo = makeCanvas(mapping);
+    const ctx = logo.getContext("2d");
+    if (ctx) drawLogoMask(ctx, mapping, product.engraving);
+    return { mapping, mask: makeCanvas(mapping), logo, guides: makeCanvas(mapping) };
+  }, [mapping, product]);
   const [version, setVersion] = useState(0);
   const fonts = useLoadedFonts(config.elements.filter((e) => e.engravingType === "text").map((e) => e.fontId));
-
-  useEffect(() => {
-    if (!surface) return;
-    const ctx = surface.logo.getContext("2d");
-    if (!ctx) return;
-    drawLogoMask(ctx, surface.mapping, product.engraving);
-  }, [surface, product]);
 
   useEffect(() => {
     if (!surface) return;

@@ -38,6 +38,12 @@ export const engravingElementSchema = z.object({
   rotation: finiteMm.min(-180).max(180),
 });
 
+/** Acessório escolhido (alça, base, tampa extra) e a cor dele. */
+export const accessorySelectionSchema = z.object({
+  id: z.string().min(1).max(64),
+  colorId: z.string().min(1).max(64).nullable(),
+});
+
 /** Configuração de personalização — contrato entre editor, viewer, ficha técnica e persistência. */
 export const engravingConfigSchema = z.object({
   schemaVersion: z.literal(ENGRAVING_SCHEMA_VERSION),
@@ -48,10 +54,13 @@ export const engravingConfigSchema = z.object({
   engravingMaterial: engravingMaterialSchema,
   approvalStatus: approvalStatusSchema,
   elements: z.array(engravingElementSchema).max(8),
+  /** Opcional para aceitar configurações salvas antes dos acessórios. */
+  accessories: z.array(accessorySelectionSchema).max(6).default([]),
 });
 
 export type EngravingConfig = z.infer<typeof engravingConfigSchema>;
 export type EngravingElement = z.infer<typeof engravingElementSchema>;
+export type AccessorySelection = z.infer<typeof accessorySelectionSchema>;
 export type ElementType = z.infer<typeof elementTypeSchema>;
 export type ArtworkSettings = z.infer<typeof artworkSettingsSchema>;
 export type EngravingMaterial = z.infer<typeof engravingMaterialSchema>;
@@ -103,6 +112,7 @@ export function migrateV1(v1: z.infer<typeof legacyV1Schema>): EngravingConfig {
     engravingMaterial: v1.engravingMaterial,
     approvalStatus: "draft",
     elements,
+    accessories: [],
   };
 }
 

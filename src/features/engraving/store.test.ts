@@ -82,3 +82,44 @@ describe("store de gravação", () => {
     expect(s().selectedId).toBe(s().config.elements[0]!.id);
   });
 });
+
+describe("store — modelos e acessórios", () => {
+  beforeEach(() => {
+    s().reset();
+    useEngravingStore.setState({ past: [], future: [], lastEdit: null, gesture: false });
+  });
+
+  it("trocar de modelo leva o nome e limpa o histórico", () => {
+    const id = s().config.elements[0]!.id;
+    s().updateElement(id, { text: "Joana" });
+    s().loadProduct("murrah-540");
+    expect(s().config.productId).toBe("murrah-540");
+    expect(s().config.elements[0]!.text).toBe("Joana");
+    expect(s().past).toHaveLength(0);
+    s().loadProduct("nao-existe");
+    expect(s().config.productId).toBe("murrah-540");
+  });
+
+  it("um acessório por tipo; incompatíveis são ignorados e saem ao trocar de modelo", () => {
+    s().loadProduct("buba-355");
+    s().setAccessory("tampa-easydrink", true);
+    s().setAccessory("tampa-hotdrink", true);
+    s().setAccessory("capa-buba-murrah", true, "preto");
+    s().setAccessory("alca-silicone-garca", true);
+    expect(s().config.accessories.map((a) => a.id).sort()).toEqual(["capa-buba-murrah", "tampa-hotdrink"]);
+    expect(s().config.accessories.find((a) => a.id === "capa-buba-murrah")?.colorId).toBe("preto");
+
+    s().loadProduct("murrah-540");
+    expect(s().config.accessories.map((a) => a.id).sort()).toEqual(["capa-buba-murrah", "tampa-hotdrink"]);
+    s().loadProduct("harpuri-750");
+    expect(s().config.accessories.map((a) => a.id)).toEqual(["tampa-hotdrink"]);
+  });
+
+  it("mudar acessório depois de aprovar volta para rascunho", () => {
+    s().loadProduct("buba-355");
+    s().approve();
+    expect(s().config.approvalStatus).toBe("approved");
+    s().setAccessory("capa-buba-murrah", true);
+    expect(s().config.approvalStatus).toBe("draft");
+  });
+});

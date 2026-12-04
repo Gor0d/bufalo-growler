@@ -1,27 +1,29 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo } from "react";
 import { Section, Segmented, TextButton, Toggle } from "@/components/ui";
 import { useArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import { ENGRAVING_FINISHES } from "@/features/engraving/finishes";
 import { useEngravingStore } from "@/features/engraving/store";
-import { useHydrateEngraving } from "@/features/engraving/useHydrateEngraving";
+import { useProductSession } from "@/features/engraving/useHydrateEngraving";
 import { artBox, validateEngraving } from "@/features/engraving/validate";
-import { GARCA_500, getVariant } from "@/features/product/garca-500";
+import { accessoriesFor } from "@/features/product/accessories";
+import { PRODUCT_LIST, getProduct, getVariant } from "@/features/product/catalog";
+import type { ProductDefinition } from "@/features/product/types";
 import { ProductViewer } from "@/features/viewer/ProductViewer";
 import type { SurfaceInteraction } from "@/features/viewer/useSurfaceDrag";
 import { VIEW_PRESETS, useViewerStore } from "@/features/viewer/viewerStore";
 import { ElementEditor } from "@/features/editor/ElementEditor";
 import { ElementList } from "@/features/editor/ElementList";
 
-const product = GARCA_500;
-
 function isTypingTarget(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) && (t as HTMLInputElement).type !== "range";
 }
 
-export function GarcaLab() {
-  const hydrated = useHydrateEngraving();
+export function ProductLab({ productId }: { productId: string }) {
+  const product = getProduct(productId);
+  const ready = useProductSession(productId);
   const config = useEngravingStore((s) => s.config);
   const selectedId = useEngravingStore((s) => s.selectedId);
   const select = useEngravingStore((s) => s.select);
@@ -63,28 +65,45 @@ export function GarcaLab() {
           <p className="text-sm font-semibold tracking-tight">Búfalo Experience</p>
           <p className="text-2xs text-ink-muted">Prova técnica · gravação 360°</p>
         </header>
-        <ProductViewer
-          product={product}
-          config={config}
-          artworks={artworks}
-          selectedId={selectedId}
-          interaction={interaction}
-          className="min-h-0 w-full flex-1"
-        />
+        {ready ? (
+          <ProductViewer
+            product={product}
+            config={config}
+            artworks={artworks}
+            selectedId={selectedId}
+            interaction={interaction}
+            className="min-h-0 w-full flex-1"
+          />
+        ) : (
+          <div className="min-h-0 flex-1" aria-hidden />
+        )}
         <ViewBar />
       </div>
-      <aside className="relative border-line bg-paper px-5 py-6 lg:h-dvh lg:overflow-y-auto lg:border-l lg:px-7 lg:py-8" aria-busy={!hydrated}>
+      <aside className="relative border-line bg-paper px-5 py-6 lg:h-dvh lg:overflow-y-auto lg:border-l lg:px-7 lg:py-8" aria-busy={!ready}>
         <div className="mb-6">
           <h1 className="text-xl font-semibold tracking-tight">{product.name}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {variant.name} · {product.capacityMl} ml · aço inox 304
           </p>
           <p className="mt-3 text-2xs text-ink-muted">
-            Modelo 3D procedural a partir das medidas publicadas (254 × 70 mm) e de fotos do catálogo. Proporções estimadas, não é
-            réplica exata.
+            Modelo 3D procedural a partir das medidas publicadas ({product.officialDimensions.heightMm} × {product.officialDimensions.diameterMm} mm)
+            e de fotos do catálogo. Proporções estimadas, não é réplica exata.
           </p>
+          <nav aria-label="Modelos" className="mt-4 flex flex-wrap gap-1.5">
+            {PRODUCT_LIST.map((p) => (
+              <Link
+                key={p.id}
+                href={`/lab/${p.id}`}
+                replace
+                aria-current={p.id === product.id ? "page" : undefined}
+                className="rounded-full border border-line px-3 py-1 text-xs hover:border-ink/40 aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-paper"
+              >
+                {p.name}
+              </Link>
+            ))}
+          </nav>
         </div>
-        <Controls artworks={artworks} />
+        {ready && <Controls product={product} artworks={artworks} />}
       </aside>
     </div>
   );
@@ -115,7 +134,7 @@ function ViewBar() {
   );
 }
 
-function Controls({ artworks }: { artworks: ReturnType<typeof useArtworkMasks> }) {
+function Controls({ product, artworks }: { product: ProductDefinition; artworks: ReturnType<typeof useArtworkMasks> }) {
   const config = useEngravingStore((s) => s.config);
   const selectedId = useEngravingStore((s) => s.selectedId);
   const canUndo = useEngravingStore((s) => s.past.length > 0);
@@ -126,9 +145,11 @@ function Controls({ artworks }: { artworks: ReturnType<typeof useArtworkMasks> }
   const redo = useEngravingStore((s) => s.redo);
   const reset = useEngravingStore((s) => s.reset);
   const showGuides = useViewerStore((v) => v.showGuides);
-  const showHandle = useViewerStore((v) => v.showHandle);
   const setShowGuides = useViewerStore((v) => v.setShowGuides);
-  const setShowHandle = useViewerStore((v) => v.setShowHandle);
+  const quality = useViewerStore((v) => v.quality);
+  const downgraded = useViewerStore((v) => v.downgraded);
+  const setAccessory = useEngravingStore((s) => s.setAccessory);
+  const previewable = accessoriesFor(product.id).filter((a) => a.preview3d);
   const issues = validateEngraving(config, product, { hasArtwork: artworks.hasArtwork });
   const variant = getVariant(product, config.variantId);
   const selected = config.elements.find((e) => e.id === selectedId);
@@ -238,7 +259,34 @@ function Controls({ artworks }: { artworks: ReturnType<typeof useArtworkMasks> }
 
       <Section title="Inspeção técnica">
         <Toggle label="Mostrar área útil e zona protegida" checked={showGuides} onChange={setShowGuides} testId="toggle-guides" />
-        <Toggle label="Alça de silicone (acessório, forma ilustrativa)" checked={showHandle} onChange={setShowHandle} testId="toggle-handle" />
+        {previewable.map((a) => (
+          <Toggle
+            key={a.id}
+            label={`${a.name} (acessório)`}
+            checked={config.accessories.some((s) => s.id === a.id)}
+            onChange={(on) => setAccessory(a.id, on)}
+            testId={`toggle-${a.kind}`}
+          />
+        ))}
+        <p className="mt-4 text-sm" data-testid="quality-info">
+          Qualidade do 3D: <b>{quality?.tier ?? "—"}</b>
+          {quality?.reasons.length ? ` (${quality.reasons.join(", ")})` : ""}
+          {downgraded ? " · resolução reduzida durante o uso" : ""}
+        </p>
+        <p className="mt-1 text-2xs text-ink-muted">
+          Forçar para este aparelho (fica lembrado na aba):{" "}
+          <a className="underline" href="?qualidade=leve">
+            leve
+          </a>{" "}
+          ·{" "}
+          <a className="underline" href="?qualidade=alta">
+            alta
+          </a>{" "}
+          ·{" "}
+          <a className="underline" href="?qualidade=auto">
+            automática
+          </a>
+        </p>
         <div className="mt-4">
           <TextButton onClick={reset} testId="reset-all">
             Restaurar configuração inicial

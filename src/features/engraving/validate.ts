@@ -1,3 +1,4 @@
+import { resolveAccessories } from "@/features/product/accessories";
 import type { ProductDefinition } from "@/features/product/types";
 import { getFont } from "./fonts";
 import {
@@ -24,7 +25,8 @@ export type IssueCode =
   | "PROTECTED_ZONE"
   | "TOO_SMALL"
   | "TEXT_SMALL"
-  | "ELEMENTS_OVERLAP";
+  | "ELEMENTS_OVERLAP"
+  | "COVERED_BY_ACCESSORY";
 
 export interface EngravingIssue {
   code: IssueCode;
@@ -112,6 +114,22 @@ export function validateEngraving(config: EngravingConfig, product: ProductDefin
     });
   }
   for (const el of config.elements) issues.push(...validateElement(el, product, ctx));
+
+  // A base de silicone cobre o pé da garrafa: o que estiver abaixo da borda dela fica escondido.
+  const base = resolveAccessories(config.accessories, product.id).find((a) => a.def.kind === "silicone-base");
+  const coverMm = base?.def.dimensions?.heightMm ? base.def.dimensions.heightMm - 1.6 : 0;
+  if (coverMm > 0) {
+    for (const el of config.elements) {
+      if (boundsOf(boxCorners(artBox(el))).yMin < coverMm) {
+        issues.push({
+          code: "COVERED_BY_ACCESSORY",
+          severity: "warning",
+          message: `${elementLabel(el)}: parte fica escondida pela base de silicone (cobre até ${Math.round(coverMm)} mm da base).`,
+          elementId: el.id,
+        });
+      }
+    }
+  }
 
   const period = surfacePeriod(product);
   for (let i = 0; i < config.elements.length; i++) {

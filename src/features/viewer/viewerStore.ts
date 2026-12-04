@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import type { QualityDecision } from "./quality";
 
 export type ViewId = "front" | "back" | "left" | "right" | "top" | "detail";
 
@@ -37,7 +38,12 @@ interface ViewerState {
   /** Incrementa para reaplicar a mesma vista depois que o usuário girou manualmente. */
   viewRequest: number;
   showGuides: boolean;
-  showHandle: boolean;
+  /** Nível de qualidade escolhido para este aparelho (null antes de detectar). */
+  quality: QualityDecision | null;
+  /** O vigia de quadros baixou a resolução durante o uso. */
+  downgraded: boolean;
+  /** A pessoa está girando a garrafa (quadros contínuos). */
+  interacting: boolean;
   /** Ajuste relativo vindo do teclado (graus e fator de zoom). */
   nudge: { id: number; azimuthDeg: number; polarDeg: number; zoom: number } | null;
   /** Gira a câmera para olhar um ponto da superfície (mm no plano desenvolvido). */
@@ -51,14 +57,18 @@ interface ViewerState {
   focusOn: (xMm: number, yMm: number) => void;
   requestNudge: (n: { azimuthDeg?: number; polarDeg?: number; zoom?: number }) => void;
   setShowGuides: (v: boolean) => void;
-  setShowHandle: (v: boolean) => void;
+  setQuality: (q: QualityDecision) => void;
+  setDowngraded: (v: boolean) => void;
+  setInteracting: (v: boolean) => void;
 }
 
 export const useViewerStore = create<ViewerState>()((set) => ({
   view: "front",
   viewRequest: 0,
   showGuides: false,
-  showHandle: false,
+  quality: null,
+  downgraded: false,
+  interacting: false,
   nudge: null,
   focus: null,
   snapshotRequest: 0,
@@ -70,5 +80,7 @@ export const useViewerStore = create<ViewerState>()((set) => ({
   requestNudge: (n) =>
     set((s) => ({ nudge: { id: (s.nudge?.id ?? 0) + 1, azimuthDeg: n.azimuthDeg ?? 0, polarDeg: n.polarDeg ?? 0, zoom: n.zoom ?? 1 } })),
   setShowGuides: (showGuides) => set({ showGuides }),
-  setShowHandle: (showHandle) => set({ showHandle }),
+  setQuality: (quality) => set({ quality }),
+  setDowngraded: (downgraded) => set({ downgraded }),
+  setInteracting: (interacting) => set({ interacting }),
 }));

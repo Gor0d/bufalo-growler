@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
+import { formatBrl, type SelectedAccessory } from "@/features/product/accessories";
 import { getFont } from "@/features/engraving/fonts";
 import type { EngravingConfig } from "@/features/engraving/schema";
 import type { ProductDefinition } from "@/features/product/types";
@@ -38,12 +39,14 @@ export function ProductionSheet({
   product,
   config,
   artworks,
+  accessories,
   snapshots,
   data,
 }: {
   product: ProductDefinition;
   config: EngravingConfig;
   artworks: ArtworkMasks;
+  accessories: SelectedAccessory[];
   snapshots: ViewSnapshot[];
   data: SheetData;
 }) {
@@ -87,6 +90,12 @@ export function ProductionSheet({
           {rows.length === 0 ? "nenhuma (garrafa lisa)" : rows.length}
         </p>
       </section>
+      {accessories.length > 0 && (
+        <p className="mt-2 text-[9pt]">
+          <b>Acessórios:</b>{" "}
+          {accessories.map((a) => `${a.def.name}${a.color ? ` (${a.color.name})` : ""} ${formatBrl(a.def.priceBrl)}`).join(" · ")}
+        </p>
+      )}
 
       {snapshots.length > 0 && (
         <section className="mt-4 grid grid-cols-4 gap-3">
@@ -161,7 +170,7 @@ export function ProductionSheet({
               Recompor o texto com a fonte licenciada antes de gravar.
             </li>
           ))}
-          <li>Arquivos gerados a 300 dpi a partir de medidas estimadas da Garça 500 ml. Validar escala e posição no equipamento antes da produção.</li>
+          <li>Arquivos gerados a 300 dpi a partir de medidas estimadas da {product.name}. Validar escala e posição no equipamento antes da produção.</li>
           <li>Documento de protótipo: nenhum pedido real foi criado e nenhum pagamento foi processado.</li>
         </ul>
       </section>

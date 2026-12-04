@@ -21,7 +21,7 @@ export interface ProductVariant {
   bodyColor: string;
   /** Cor da tampa de PP. */
   lidColor: string;
-  /** Cor de impressão do logotipo original. */
+  /** Cor do logotipo original (impresso) ou do aço exposto (gravado). */
   logoColor: string;
   /** Acabamento padrão da gravação nessa cor (cores rosadas/avermelhadas tendem a escurecer). */
   defaultEngravingFinish: EngravingFinish;
@@ -30,15 +30,34 @@ export interface ProductVariant {
 }
 
 export interface MeshProfiles {
-  /** Corpo pintado: base, parede, ombro e gargalo. Recebe a gravação. */
+  /** Corpo pintado. Recebe a gravação. */
   body: ProfilePoint[];
-  /** Boca em aço inox exposto (rosca/borda), visível sob o anel de vedação. */
-  mouth: ProfilePoint[];
-  /** Anel de vedação de silicone. */
-  seal: ProfilePoint[];
-  /** Tampa enroscável de PP. */
+  /** Tampa de PP. */
   lid: ProfilePoint[];
+  /** Boca em aço inox exposto (rosca/borda), visível sob o anel de vedação. */
+  mouth?: ProfilePoint[];
+  /** Anel de vedação de silicone (ou a fresta escura entre corpo e tampa). */
+  seal?: ProfilePoint[];
+  /** Outras partes em inox exposto, como os anéis da base e do gargalo. */
+  steel?: ProfilePoint[][];
 }
+
+/** Alça rígida da tampa (vista de frente: moldura de cantos arredondados). Medidas em mm. */
+export interface LidHandleSpec {
+  /** Altura da base da alça (topo da tampa). */
+  baseYMm: number;
+  widthMm: number;
+  heightMm: number;
+  /** Espessura no sentido frente-trás. */
+  depthMm: number;
+  /** Largura das hastes laterais e da barra superior. */
+  postMm: number;
+  barMm: number;
+  cornerRadiusMm: number;
+}
+
+/** Marca original aplicada no corpo: script (Garça) ou búfalo com "BÚFALO GROWLER" (linha térmica). */
+export type BrandMarkId = "script" | "badge";
 
 export interface EngravingSpec {
   /** Altura (mm) coberta pela textura de gravação, a partir da base. Acima disso a máscara é vazia. */
@@ -53,6 +72,11 @@ export interface EngravingSpec {
   protectedZones: Array<SurfaceRect & { id: string; label: string }>;
   /** Caixa do logotipo original (sem margem), usada para desenhá-lo. */
   logoBox: SurfaceRect;
+  logoMark: BrandMarkId;
+  /** Logotipo gravado no aço (aparece metálico) em vez de impresso. */
+  logoEtched: boolean;
+  /** Posição padrão do nome publicada pela loja para o modelo. */
+  defaultName: "above-logo" | "left-of-logo";
   limits: {
     minTextHeightMm: number;
     maxTextLength: number;
@@ -65,6 +89,11 @@ export interface ProductDefinition {
   id: string;
   name: string;
   capacityMl: number;
+  /** Linha curta para listas e cabeçalhos. */
+  tagline: string;
+  family: "garca" | "termica";
+  /** Página pública do produto (fonte das medidas). */
+  storePath: string;
   /** Medidas publicadas pelo fabricante. */
   officialDimensions: { heightMm: number; diameterMm: number; source: string };
   /** Estado da geometria: procedural estimada até chegar CAD/GLB autorizado. */
@@ -72,6 +101,9 @@ export interface ProductDefinition {
     | { kind: "procedural"; accuracy: "estimated"; notes: string }
     | { kind: "glb"; url: string; meshNames: Record<"body" | "lid" | "seal" | "mouth", string> };
   profiles: MeshProfiles;
+  lidHandle?: LidHandleSpec;
+  /** Gargalo exposto (onde acessórios de anel encaixam). */
+  neck?: { yMm: number; radiusMm: number };
   variants: ProductVariant[];
   defaultVariantId: string;
   engraving: EngravingSpec;

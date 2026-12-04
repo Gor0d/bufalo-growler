@@ -4,7 +4,7 @@ Regras para qualquer agente (humano ou IA) que trabalhe neste repositório.
 
 ## Fontes de verdade
 
-1. `docs/PRODUCT-GARCA-500.md` — medidas, fontes, áreas de gravação, cores. Dados oficiais e estimados estão marcados separadamente.
+1. `docs/PRODUCT-GARCA-500.md` e `docs/PRODUCT-TERMICAS.md` — medidas, fontes, áreas de gravação, cores, acessórios. Dados oficiais e estimados estão marcados separadamente.
 2. `docs/ARCHITECTURE.md` — módulos, contrato da configuração, mapeamento UV, como trocar o modelo por GLB.
 3. `docs/DECISIONS.md` — decisões e motivos. Registre ali toda decisão nova.
 4. `docs/ROADMAP.md` — estado real de cada sprint. Atualize ao final de cada etapa.
@@ -28,7 +28,7 @@ npm run test         # Vitest
 npm run test:e2e     # Playwright (sobe `next start` na porta 3100; exige build)
 ```
 
-E2E roda WebGL por software (SwiftShader). Para forçar a prévia 2D: `?render=2d`.
+E2E roda WebGL por software (SwiftShader), que o app detecta como qualidade "leve". Para forçar a prévia 2D: `?render=2d`; a qualidade: `?qualidade=alta|leve|auto`.
 
 ## Convenções
 

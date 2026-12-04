@@ -17,9 +17,10 @@ function capture(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hei
   const canvas = gl.domElement;
   const dist = frameDistance({ heightUnits, widthUnits, fovDeg: camera.fov, aspect: camera.aspect, margin: 1.08 });
   const out: ViewSnapshot[] = [];
-  // Recorte central com proporção de retrato, em pixels do drawing buffer.
+  // Recorte central do tamanho da garrafa (com acessórios), em pixels do drawing buffer.
+  const pxPerUnit = Math.min(canvas.height / (heightUnits * 1.08), canvas.width / (widthUnits * 1.08));
   const cropH = canvas.height;
-  const cropW = Math.min(canvas.width, Math.round(cropH * 0.46));
+  const cropW = Math.min(canvas.width, Math.round(Math.max(widthUnits * 1.12, heightUnits * 0.36) * pxPerUnit));
   const crop = document.createElement("canvas");
   crop.width = cropW;
   crop.height = cropH;

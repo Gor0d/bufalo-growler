@@ -20,31 +20,40 @@ async function open3d(page: Page, url = URL) {
   await page.waitForTimeout(1500);
 }
 
-/** Cor média (sRGB) de uma região do canvas WebGL, em frações do tamanho do canvas. */
+/**
+ * Cor média (sRGB) de uma região do canvas WebGL, em frações do tamanho do canvas.
+ * Lê de uma captura de tela: o canvas não preserva o buffer entre quadros (mais leve em aparelhos fracos).
+ */
 async function sampleCanvas(page: Page, region: { x: number; y: number; w: number; h: number }) {
-  return page.evaluate((r) => {
-    const gl = document.querySelector<HTMLCanvasElement>('[data-render-mode="3d"] canvas')!;
-    const c = document.createElement("canvas");
-    c.width = gl.width;
-    c.height = gl.height;
-    const ctx = c.getContext("2d")!;
-    ctx.drawImage(gl, 0, 0);
-    const x = Math.round(r.x * c.width);
-    const y = Math.round(r.y * c.height);
-    const data = ctx.getImageData(x, y, Math.max(1, Math.round(r.w * c.width)), Math.max(1, Math.round(r.h * c.height))).data;
-    let rr = 0;
-    let gg = 0;
-    let bb = 0;
-    let n = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3]! < 250) continue;
-      rr += data[i]!;
-      gg += data[i + 1]!;
-      bb += data[i + 2]!;
-      n++;
-    }
-    return n ? { r: rr / n, g: gg / n, b: bb / n, n } : { r: 0, g: 0, b: 0, n: 0 };
-  }, region);
+  const png = (await canvasShot(page)).toString("base64");
+  return page.evaluate(
+    async ({ png, r }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const x = Math.round(r.x * c.width);
+      const y = Math.round(r.y * c.height);
+      const data = ctx.getImageData(x, y, Math.max(1, Math.round(r.w * c.width)), Math.max(1, Math.round(r.h * c.height))).data;
+      let rr = 0;
+      let gg = 0;
+      let bb = 0;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3]! < 250) continue;
+        rr += data[i]!;
+        gg += data[i + 1]!;
+        bb += data[i + 2]!;
+        n++;
+      }
+      return n ? { r: rr / n, g: gg / n, b: bb / n, n } : { r: 0, g: 0, b: 0, n: 0 };
+    },
+    { png, r: region },
+  );
 }
 
 async function canvasShot(page: Page) {

@@ -1,14 +1,27 @@
 # Búfalo Experience — protótipo Gorod Studio
 
-Personalização 3D da garrafa Garça 500 ml da Búfalo Growler: gravação a laser em 360° (nome + logo do cliente),
-revisão, aprovação e arquivos prontos para a produção. **Ambiente de demonstração**: nenhum pedido real é criado,
+Personalização 3D de garrafas da Búfalo Growler (Garça 500 ml e térmicas Buba, Murrah, Harpuri e Jafarabadi):
+gravação a laser em 360° (nome + logo do cliente), acessórios, revisão, aprovação e arquivos prontos para a produção. **Ambiente de demonstração**: nenhum pedido real é criado,
 nenhum pagamento é processado e nenhum serviço da loja é acessado.
 
 | Rota | O que é |
 |---|---|
 | `/` | Entrada da demonstração |
-| `/personalizar/garca-500` | Jornada do cliente: Cor → Gravação → Revisão → Aprovação (arquivos + pedido simulado) |
-| `/lab/garca-500` | Laboratório técnico: o mesmo motor, com guias de área útil e zona protegida |
+| `/personalizar/[modelo]` | Jornada do cliente: Modelo e cor → Gravação → Acessórios → Revisão → Aprovação (arquivos + pedido simulado) |
+| `/lab/[modelo]` | Laboratório técnico: o mesmo motor, com guias de área útil, zona protegida, acessórios e qualidade do 3D |
+
+Modelos: `garca-500`, `buba-355`, `murrah-540`, `harpuri-750`, `jafarabadi-1l`.
+
+### Opções no endereço
+
+| Parâmetro | Efeito | Lembrado |
+|---|---|---|
+| `?qualidade=leve` / `alta` / `auto` | Força o 3D leve (totens, celulares antigos) ou completo; `auto` volta a detectar | na aba |
+| `?modo=quiosque` / `normal` | Totem na loja: sem downloads e, após 90 s parado, aviso de 20 s e a sessão do cliente é apagada | na aba |
+| `?render=2d` | Prévia 2D, sem WebGL | não |
+
+**Configurar um totem:** abrir uma vez `https://<site>/?modo=quiosque&qualidade=leve` no navegador do totem
+(em tela cheia ou modo quiosque do sistema). A escolha vale até fechar a aba.
 
 ## Rodar localmente
 
@@ -56,6 +69,7 @@ embutido em outro (`frame-ancestors 'none'`).
 ## Documentação
 
 - `docs/PRODUCT-GARCA-500.md` — medidas oficiais × estimadas, áreas de gravação, perguntas em aberto
+- `docs/PRODUCT-TERMICAS.md` — o mesmo para Buba, Murrah, Harpuri e Jafarabadi, e os acessórios
 - `docs/ARCHITECTURE.md` — módulos, contrato `EngravingConfig`, mapeamento UV, arquivos de produção
 - `docs/DECISIONS.md` — decisões e porquês
 - `docs/ROADMAP.md` — o que está feito, parcial e pendente

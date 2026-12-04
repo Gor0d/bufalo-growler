@@ -8,12 +8,9 @@ import { getFont } from "@/features/engraving/fonts";
 import type { EngravingElement } from "@/features/engraving/schema";
 import { useEngravingStore } from "@/features/engraving/store";
 import type { EngravingIssue } from "@/features/engraving/validate";
-import { GARCA_500 } from "@/features/product/garca-500";
+import { useProduct } from "@/features/engraving/useProduct";
 import { useViewerStore } from "@/features/viewer/viewerStore";
 import { arcToDegrees, sideLabel } from "./surfaceLabels";
-
-const product = GARCA_500;
-const circumference = 2 * Math.PI * product.engraving.referenceRadiusMm;
 
 /** Miniatura da máscara monocromática (o que será gravado). */
 export function ArtworkThumb({ mask, className }: { mask: HTMLCanvasElement | undefined; className?: string }) {
@@ -42,6 +39,8 @@ export function ElementList({ artworks, issues }: { artworks: ArtworkMasks; issu
   const focusOn = useViewerStore((s) => s.focusOn);
   const [uploading, setUploading] = useState(false);
   const [problems, setProblems] = useState<UploadProblem[]>([]);
+  const product = useProduct();
+  const circumference = 2 * Math.PI * product.engraving.referenceRadiusMm;
   const full = elements.length >= product.engraving.limits.maxElements;
 
   const focusElement = (id: string | null) => {
@@ -79,6 +78,7 @@ export function ElementList({ artworks, issues }: { artworks: ArtworkMasks; issu
               selected={el.id === selectedId}
               mask={artworks.byElement.get(el.id)}
               hasError={issues.some((i) => i.elementId === el.id && i.severity === "error")}
+              circumference={circumference}
               onSelect={() => {
                 select(el.id);
                 focusElement(el.id);
@@ -134,6 +134,7 @@ function ElementRow({
   selected,
   mask,
   hasError,
+  circumference,
   onSelect,
   onRemove,
 }: {
@@ -141,6 +142,7 @@ function ElementRow({
   selected: boolean;
   mask: HTMLCanvasElement | undefined;
   hasError: boolean;
+  circumference: number;
   onSelect: () => void;
   onRemove: () => void;
 }) {

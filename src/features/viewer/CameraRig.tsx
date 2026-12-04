@@ -163,7 +163,9 @@ export function CameraRig({ heightUnits, widthUnits, engravingCenterY, circumfer
       maxPolarAngle={1.66}
       onStart={() => {
         anim.current = null;
+        useViewerStore.getState().setInteracting(true);
       }}
+      onEnd={() => useViewerStore.getState().setInteracting(false)}
     />
   );
 }

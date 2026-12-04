@@ -9,22 +9,25 @@ import { ElementList } from "@/features/editor/ElementList";
 import { ENGRAVING_FINISHES } from "@/features/engraving/finishes";
 import { getFont } from "@/features/engraving/fonts";
 import { useEngravingStore } from "@/features/engraving/store";
-import { useHydrateEngraving } from "@/features/engraving/useHydrateEngraving";
+import { useProductSession } from "@/features/engraving/useHydrateEngraving";
 import { artBox, hasBlockingIssues, validateEngraving, type EngravingIssue } from "@/features/engraving/validate";
-import { GARCA_500, getVariant } from "@/features/product/garca-500";
+import { KioskIdle, useKiosk } from "@/features/kiosk/kiosk";
+import { formatBrl, resolveAccessories } from "@/features/product/accessories";
+import { PRODUCT_LIST, getProduct, getVariant } from "@/features/product/catalog";
+import type { ProductDefinition } from "@/features/product/types";
 import { ProductViewer } from "@/features/viewer/ProductViewer";
 import type { SurfaceInteraction } from "@/features/viewer/useSurfaceDrag";
 import { useViewerStore } from "@/features/viewer/viewerStore";
+import { AccessoriesStep } from "./AccessoriesStep";
 import { summarizeConfig, summarizeElement } from "./describe";
 import { ProductionPanel } from "./ProductionPanel";
 
-const product = GARCA_500;
-
 const STEPS = [
-  { id: "cor", label: "Cor" },
-  { id: "gravacao", label: "Gravação" },
-  { id: "revisao", label: "Revisão" },
-  { id: "aprovacao", label: "Aprovação" },
+  { id: "cor", label: "Modelo e cor", short: "Modelo" },
+  { id: "gravacao", label: "Gravação", short: "Gravação" },
+  { id: "acessorios", label: "Acessórios", short: "Acessórios" },
+  { id: "revisao", label: "Revisão", short: "Revisão" },
+  { id: "aprovacao", label: "Aprovação", short: "Aprovação" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
@@ -32,8 +35,10 @@ function isTypingTarget(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) && (t as HTMLInputElement).type !== "range";
 }
 
-export function PersonalizeJourney() {
-  const hydrated = useHydrateEngraving();
+export function PersonalizeJourney({ productId }: { productId: string }) {
+  const product = getProduct(productId);
+  const ready = useProductSession(productId);
+  const kiosk = useKiosk();
   const config = useEngravingStore((s) => s.config);
   const selectedId = useEngravingStore((s) => s.selectedId);
   const select = useEngravingStore((s) => s.select);
@@ -44,16 +49,22 @@ export function PersonalizeJourney() {
   const [approvedAt, setApprovedAt] = useState<string | null>(null);
   const asideRef = useRef<HTMLElement>(null);
 
-  const issues = validateEngraving(config, product, { hasArtwork: artworks.hasArtwork });
+  const issues = ready ? validateEngraving(config, product, { hasArtwork: artworks.hasArtwork }) : [];
   const blocking = hasBlockingIssues(issues);
   const approved = config.approvalStatus === "approved";
-  const canEnter: Record<StepId, boolean> = { cor: true, gravacao: true, revisao: !blocking, aprovacao: approved && !blocking };
+  const canEnter: Record<StepId, boolean> = {
+    cor: true,
+    gravacao: true,
+    acessorios: !blocking,
+    revisao: !blocking,
+    aprovacao: approved && !blocking,
+  };
+  const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const next = STEPS[stepIndex + 1]?.id;
 
-  // A jornada do cliente não mostra guias técnicas nem acessórios.
+  // A jornada do cliente não mostra guias técnicas.
   useEffect(() => {
-    const v = useViewerStore.getState();
-    v.setShowGuides(false);
-    v.setShowHandle(false);
+    useViewerStore.getState().setShowGuides(false);
   }, []);
 
   useEffect(() => {
@@ -85,10 +96,10 @@ export function PersonalizeJourney() {
     [step, config.elements, selectedId, select, updateElement],
   );
 
-  const go = (next: StepId) => {
-    if (!canEnter[next]) return;
-    setStep(next);
-    if (next === "revisao") useViewerStore.getState().requestSnapshots();
+  const go = (target: StepId) => {
+    if (!canEnter[target]) return;
+    setStep(target);
+    if (target === "revisao") useViewerStore.getState().requestSnapshots();
     const aside = asideRef.current;
     if (aside) {
       aside.scrollTop = 0;
@@ -103,34 +114,41 @@ export function PersonalizeJourney() {
     asideRef.current?.scrollTo({ top: 0 });
   };
 
-  const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const nextLabel: Partial<Record<StepId, string>> = { cor: "Personalizar", gravacao: "Acessórios", acessorios: "Revisar" };
 
   return (
     <>
-      <div className="grid min-h-dvh grid-cols-1 print:hidden lg:grid-cols-[minmax(0,1fr)_440px]">
+      <KioskIdle />
+      <div className={`grid min-h-dvh grid-cols-1 print:hidden lg:grid-cols-[minmax(0,1fr)_440px] ${kiosk ? "select-none" : ""}`} data-kiosk={kiosk || undefined}>
         <div className="flex h-[58dvh] min-h-[420px] flex-col bg-paper-deep/50 lg:sticky lg:top-0 lg:h-dvh">
           <header className="flex items-baseline justify-between gap-4 px-5 pt-4 lg:px-7 lg:pt-6">
             <Link href="/" className="text-sm font-semibold tracking-tight">
               Búfalo Experience
             </Link>
-            <p className="text-2xs text-ink-muted">Protótipo · {variant.name}</p>
+            <p className="text-2xs text-ink-muted">
+              {kiosk ? "Totem" : "Protótipo"} · {product.name} · {variant.name}
+            </p>
           </header>
-          <ProductViewer
-            product={product}
-            config={config}
-            artworks={artworks}
-            selectedId={step === "gravacao" ? selectedId : null}
-            interaction={interaction}
-            className="min-h-0 w-full flex-1"
-          />
+          {ready ? (
+            <ProductViewer
+              product={product}
+              config={config}
+              artworks={artworks}
+              selectedId={step === "gravacao" ? selectedId : null}
+              interaction={interaction}
+              className="min-h-0 w-full flex-1"
+            />
+          ) : (
+            <div className="min-h-0 flex-1" aria-hidden />
+          )}
           <p className="px-5 pb-3 text-center text-2xs text-ink-muted lg:pb-5">
             {step === "gravacao" ? "Arraste a garrafa para girar · arraste a gravação para movê-la" : "Arraste para girar · pinça ou roda para aproximar"}
           </p>
         </div>
 
-        <aside ref={asideRef} className="flex flex-col border-line bg-paper lg:h-dvh lg:border-l" aria-busy={!hydrated}>
+        <aside ref={asideRef} className="flex flex-col border-line bg-paper lg:h-dvh lg:border-l" aria-busy={!ready}>
           <nav aria-label="Etapas" className="border-b border-line px-5 pt-5 pb-4 lg:px-7">
-            <ol className="grid grid-cols-4 gap-1.5">
+            <ol className="grid grid-cols-5 gap-1.5">
               {STEPS.map((s, i) => {
                 const current = s.id === step;
                 const done = i < stepIndex;
@@ -141,12 +159,13 @@ export function PersonalizeJourney() {
                       onClick={() => go(s.id)}
                       disabled={!canEnter[s.id]}
                       aria-current={current ? "step" : undefined}
+                      aria-label={`${i + 1}. ${s.label}`}
                       data-testid={`step-${s.id}`}
                       className="group w-full text-left disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-ink/40"
                     >
                       <span className={`block h-1 rounded-full ${current || done ? "bg-ink" : "bg-line"}`} />
-                      <span className={`mt-1.5 block text-xs ${current ? "font-semibold" : "text-ink-muted group-disabled:opacity-50"}`}>
-                        {i + 1}. {s.label}
+                      <span className={`mt-1.5 block truncate text-xs ${current ? "font-semibold" : "text-ink-muted group-disabled:opacity-50"}`}>
+                        {s.short}
                       </span>
                     </button>
                   </li>
@@ -156,15 +175,16 @@ export function PersonalizeJourney() {
           </nav>
 
           <div className="flex-1 px-5 py-6 lg:overflow-y-auto lg:px-7">
-            {step === "cor" && <ColorStep />}
-            {step === "gravacao" && <EngravingStep artworks={artworks} issues={issues} />}
-            {step === "revisao" && <ReviewStep artworks={artworks} issues={issues} onApprove={approve} />}
-            {step === "aprovacao" && (
-              <ProductionPanel product={product} config={config} artworks={artworks} approvedAt={approvedAt} onEdit={() => go("gravacao")} />
+            {ready && step === "cor" && <ModelColorStep product={product} />}
+            {ready && step === "gravacao" && <EngravingStep product={product} artworks={artworks} issues={issues} />}
+            {ready && step === "acessorios" && <AccessoriesStep product={product} />}
+            {ready && step === "revisao" && <ReviewStep product={product} artworks={artworks} issues={issues} onApprove={approve} />}
+            {ready && step === "aprovacao" && (
+              <ProductionPanel product={product} config={config} artworks={artworks} approvedAt={approvedAt} kiosk={kiosk} onEdit={() => go("gravacao")} />
             )}
           </div>
 
-          {(step === "cor" || step === "gravacao" || step === "revisao") && (
+          {step !== "aprovacao" && (
             <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-paper px-5 py-3 lg:px-7">
               {stepIndex > 0 ? (
                 <button type="button" onClick={() => go(STEPS[stepIndex - 1]!.id)} className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline">
@@ -173,15 +193,15 @@ export function PersonalizeJourney() {
               ) : (
                 <span />
               )}
-              {step !== "revisao" && (
+              {step !== "revisao" && next && (
                 <button
                   type="button"
-                  onClick={() => go(step === "cor" ? "gravacao" : "revisao")}
-                  disabled={step === "gravacao" && blocking}
+                  onClick={() => go(next)}
+                  disabled={!canEnter[next]}
                   data-testid="next-step"
                   className="rounded-full bg-ink px-6 py-2.5 text-sm font-medium text-paper transition-opacity disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
-                  {step === "cor" ? "Personalizar" : "Revisar"}
+                  {nextLabel[step]}
                 </button>
               )}
             </footer>
@@ -192,16 +212,43 @@ export function PersonalizeJourney() {
   );
 }
 
-function ColorStep() {
+function ModelColorStep({ product }: { product: ProductDefinition }) {
   const config = useEngravingStore((s) => s.config);
   const setVariant = useEngravingStore((s) => s.setVariant);
+  const d = product.officialDimensions;
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">{product.name}</h1>
-      <p className="mt-1 text-sm text-ink-muted">Garrafa térmica · aço inox 304 · {product.capacityMl} ml</p>
-      <p className="mt-4 text-sm">
-        Escolha a cor. Na próxima etapa você grava nome e logo em qualquer ponto da volta e vê o resultado na hora, em 3D.
-      </p>
+      <p className="mt-1 text-sm text-ink-muted">{product.tagline} · aço inox 304</p>
+
+      <fieldset className="mt-6">
+        <legend className="mb-3 text-2xs font-semibold tracking-[0.14em] text-ink-muted uppercase">Modelo</legend>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="model-list">
+          {PRODUCT_LIST.map((p) => {
+            const current = p.id === product.id;
+            return (
+              <li key={p.id}>
+                <Link
+                  href={`/personalizar/${p.id}`}
+                  replace
+                  scroll={false}
+                  aria-current={current ? "page" : undefined}
+                  data-testid={`model-${p.id}`}
+                  className={`block rounded-lg border px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ink/40 ${
+                    current ? "border-ink bg-ink/[0.03] font-medium" : "border-line hover:border-ink/40"
+                  }`}
+                >
+                  {p.name.replace(/ (\d)/, " $1")}
+                  <span className="mt-0.5 block text-2xs font-normal text-ink-muted">
+                    {(p.officialDimensions.heightMm / 10).toLocaleString("pt-BR")} cm
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </fieldset>
+
       <fieldset className="mt-6">
         <legend className="mb-3 text-2xs font-semibold tracking-[0.14em] text-ink-muted uppercase">Cor</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -220,7 +267,7 @@ function ColorStep() {
                 data-testid={`variant-${v.id}`}
               />
               <span aria-hidden className="relative block h-8 w-8 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" style={{ background: v.bodyColor }}>
-                <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full ring-1 ring-paper" style={{ background: v.lidColor }} />
+                {v.lidColor !== v.bodyColor && <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full ring-1 ring-paper" style={{ background: v.lidColor }} />}
               </span>
               <span className="text-sm">{v.name}</span>
             </label>
@@ -228,13 +275,14 @@ function ColorStep() {
         </div>
       </fieldset>
       <p className="mt-6 text-2xs text-ink-muted">
-        Modelo 3D feito a partir das medidas publicadas (254 × 70 mm) e de fotos do catálogo. Proporções e cores aproximadas.
+        Modelo 3D feito a partir das medidas publicadas ({d.heightMm / 10} × {d.diameterMm / 10} cm) e de fotos do catálogo. Proporções e cores
+        aproximadas.
       </p>
     </div>
   );
 }
 
-function EngravingStep({ artworks, issues }: { artworks: ArtworkMasks; issues: EngravingIssue[] }) {
+function EngravingStep({ product, artworks, issues }: { product: ProductDefinition; artworks: ArtworkMasks; issues: EngravingIssue[] }) {
   const config = useEngravingStore((s) => s.config);
   const selectedId = useEngravingStore((s) => s.selectedId);
   const canUndo = useEngravingStore((s) => s.past.length > 0);
@@ -301,7 +349,17 @@ function Issues({ issues }: { issues: EngravingIssue[] }) {
   );
 }
 
-function ReviewStep({ artworks, issues, onApprove }: { artworks: ArtworkMasks; issues: EngravingIssue[]; onApprove: () => void }) {
+function ReviewStep({
+  product,
+  artworks,
+  issues,
+  onApprove,
+}: {
+  product: ProductDefinition;
+  artworks: ArtworkMasks;
+  issues: EngravingIssue[];
+  onApprove: () => void;
+}) {
   const config = useEngravingStore((s) => s.config);
   const snapshots = useViewerStore((s) => s.snapshots);
   const request = useViewerStore((s) => s.snapshotRequest);
@@ -309,6 +367,7 @@ function ReviewStep({ artworks, issues, onApprove }: { artworks: ArtworkMasks; i
   const [snapshotTimedOut, setSnapshotTimedOut] = useState(false);
   const { variant, finish, n1 } = summarizeConfig(config, product);
   const rows = config.elements.map((el, i) => summarizeElement(el, i, product, el.artworkId ? artworks.records.get(el.artworkId)?.name : undefined));
+  const accessories = resolveAccessories(config.accessories, product.id);
   const fresh = snapshots && snapshots.request === request ? snapshots.images : null;
   const licensedTexts = config.elements.some((e) => e.engravingType === "text" && getFont(e.fontId)?.licensed);
 
@@ -337,6 +396,10 @@ function ReviewStep({ artworks, issues, onApprove }: { artworks: ArtworkMasks; i
 
       <dl className="mt-6 divide-y divide-line border-y border-line text-sm">
         <div className="flex justify-between gap-4 py-2.5">
+          <dt className="text-ink-muted">Modelo</dt>
+          <dd>{product.name}</dd>
+        </div>
+        <div className="flex justify-between gap-4 py-2.5">
           <dt className="text-ink-muted">Cor</dt>
           <dd>{variant.name}</dd>
         </div>
@@ -359,6 +422,15 @@ function ReviewStep({ artworks, issues, onApprove }: { artworks: ArtworkMasks; i
               {r.font ? `${r.font} · ` : ""}
               {r.sizeMm} · {r.rotation} · {r.side} ({r.degrees}°) · centro a {n1(r.heightMm)} mm da base
             </dd>
+          </div>
+        ))}
+        {accessories.map((a) => (
+          <div key={a.def.id} className="flex justify-between gap-4 py-2.5" data-testid="review-accessory">
+            <dt>
+              {a.def.name}
+              {a.color ? ` · ${a.color.name}` : ""}
+            </dt>
+            <dd className="text-ink-muted">{formatBrl(a.def.priceBrl)}</dd>
           </div>
         ))}
       </dl>
