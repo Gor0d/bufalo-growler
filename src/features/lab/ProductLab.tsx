@@ -216,7 +216,7 @@ function Controls({ product, artworks }: { product: ProductDefinition; artworks:
       </Section>
 
       {selected && (
-        <Section title={selected.engravingType === "text" ? "Editar nome ou frase" : "Editar logo ou imagem"}>
+        <Section title={selected.engravingType === "text" ? "Editar nome ou frase" : selected.engravingType === "icon" ? "Editar ícone" : "Editar logo ou imagem"}>
           <ElementEditor key={selected.id} el={selected} artworks={artworks} />
         </Section>
       )}

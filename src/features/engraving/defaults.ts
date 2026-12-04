@@ -86,8 +86,35 @@ export function createTextElement(product: ProductDefinition, others: EngravingE
     text,
     fontId: product.defaultFontId,
     artworkId: null,
+    iconId: null,
     artwork: DEFAULT_ARTWORK_SETTINGS,
     ...findFreePlacement(defaultTextPlacement(product), others, product),
+  };
+}
+
+/** Ícone: quadrado de 24 mm, nas costas como as imagens (ou no primeiro lugar livre). */
+export function defaultIconPlacement(product: ProductDefinition): Placement {
+  const area = product.engraving.area;
+  const period = surfacePeriod(product);
+  const size = Math.min(24, area.yMax - area.yMin - 4);
+  return {
+    widthMm: size,
+    heightMm: size,
+    position: { xMm: period ? -period / 2 : 0, yMm: round1((area.yMin + area.yMax) / 2) },
+    rotation: 0,
+  };
+}
+
+export function createIconElement(product: ProductDefinition, iconId: string, others: EngravingElement[] = []): EngravingElement {
+  return {
+    id: newElementId(),
+    engravingType: "icon",
+    text: "",
+    fontId: product.defaultFontId,
+    artworkId: null,
+    iconId,
+    artwork: DEFAULT_ARTWORK_SETTINGS,
+    ...findFreePlacement(defaultIconPlacement(product), others, product),
   };
 }
 
@@ -102,6 +129,7 @@ export function createImageElement(
     text: "",
     fontId: product.defaultFontId,
     artworkId: artwork.id,
+    iconId: null,
     artwork: { ...DEFAULT_ARTWORK_SETTINGS, invert: artwork.invert ?? false },
     ...findFreePlacement(defaultImagePlacement(product, artwork.aspect), others, product),
   };

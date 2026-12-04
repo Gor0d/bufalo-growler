@@ -53,3 +53,5 @@ gravação fica embaixo dela, mas não bloqueia, porque pode ser a escolha do cl
 3. Altura exata da base de silicone de cada modelo e se o logotipo da garrafa deve aparecer acima dela.
 4. Área máxima de gravação aceita pelo laser em cada modelo.
 5. As tampas extras (Esporte, EasyDrink, HotDrink) podem ser gravadas?
+6. A Búfalo tem impressão UV (para adesivos coloridos) ou só laser?
+7. Quais fontes a produção aceita e qual a altura mínima de letra no laser? (o protótipo estima por fonte)

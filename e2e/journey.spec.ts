@@ -132,3 +132,34 @@ test("quiosque: sem downloads e apaga a sessão do cliente depois de inatividade
   await page.getByTestId("simulate-order").click();
   await expect(page.getByTestId("kiosk-new-session")).toBeVisible();
 });
+
+test("texto em duas linhas, fonte por categoria e ícone da galeria chegam à revisão", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.goto("/personalizar/murrah-540");
+  await page.waitForSelector('[data-render-mode="3d"] canvas');
+  await page.getByTestId("next-step").click();
+
+  await page.getByTestId("engraving-text").fill("Marina\n12.05.2026");
+  await page.getByTestId("font-category-cursivas").click();
+  await page.getByTestId("font-pacifico").check({ force: true });
+  await expect(page.getByTestId("element-text")).toContainText("Marina / 12.05.2026");
+
+  await page.getByTestId("add-icon").click();
+  await page.getByTestId("icon-category-natureza").click();
+  await page.getByTestId("icon-mountains").click();
+  await expect(page.getByTestId("element-icon")).toContainText("Montanhas");
+  await expect(page.getByTestId("engraving-status")).toHaveAttribute("data-valid", "true");
+
+  // Trocar o ícone pelo editor.
+  await page.getByTestId("icon-category-bebidas").click();
+  await page.getByTestId("icon-coffee").click();
+  await expect(page.getByTestId("element-icon")).toContainText("Café");
+
+  await page.getByTestId("next-step").click();
+  await page.getByTestId("next-step").click();
+  await expect(page.getByTestId("review-element")).toHaveCount(2);
+  await expect(page.getByTestId("review-element").first()).toContainText("Pacifico");
+  await expect(page.getByTestId("review-element").nth(1)).toContainText("Café");
+  expect(problems).toEqual([]);
+});

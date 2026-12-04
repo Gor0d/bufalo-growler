@@ -2,8 +2,9 @@ import { BUFALO_BADGE } from "@/features/product/assets/bufalo-badge";
 import { BUFALO_LOGO } from "@/features/product/assets/bufalo-logo";
 import type { BrandMarkId, EngravingSpec } from "@/features/product/types";
 import { boundsOf, boxCorners } from "./geometry";
-import { fitTextToBox, type InkMetrics } from "./layout";
-import type { EngravingConfig, EngravingElement } from "./schema";
+import { getIcon, ICON_VIEWBOX } from "./icons";
+import { fitTextBlock, type InkMetrics } from "./layout";
+import { textLines, type EngravingConfig, type EngravingElement } from "./schema";
 import { mmToPx, rectToPx, type SurfaceMapping } from "./surface";
 import { artBox } from "./validate";
 
@@ -63,6 +64,19 @@ function wrapOffsetsPx(m: SurfaceMapping, spec: EngravingSpec, el: EngravingElem
   return out;
 }
 
+const iconPaths = new Map<string, Path2D>();
+/** Path2D de um ícone da galeria (caminhos próprios do projeto, nunca SVG enviado por usuário). */
+export function iconPath(id: string | null): Path2D | null {
+  const icon = getIcon(id);
+  if (!icon) return null;
+  let path = iconPaths.get(icon.id);
+  if (!path) {
+    path = new Path2D(icon.path);
+    iconPaths.set(icon.id, path);
+  }
+  return path;
+}
+
 function drawElement(ctx: CanvasRenderingContext2D, m: SurfaceMapping, el: EngravingElement, opts: DrawEngravingOptions) {
   const boxW = el.widthMm * m.pxPerMm;
   const boxH = el.heightMm * m.pxPerMm;
@@ -70,13 +84,25 @@ function drawElement(ctx: CanvasRenderingContext2D, m: SurfaceMapping, el: Engra
   ctx.fillStyle = "#fff";
   if (el.engravingType === "text") {
     const css = opts.fontCss(el.fontId);
-    if (!css || !el.text.trim()) return;
-    const fit = fitTextToBox(measureInk(ctx, el.text, css), boxW, boxH);
+    const lines = textLines(el.text);
+    if (!css || lines.length === 0) return;
+    const fit = fitTextBlock(
+      lines.map((l) => measureInk(ctx, l, css)),
+      boxW,
+      boxH,
+    );
     if (fit.fontSize <= 0) return;
     ctx.font = css(fit.fontSize);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(el.text, fit.anchorX, fit.anchorY);
+    lines.forEach((l, i) => ctx.fillText(l, fit.lines[i]!.x, fit.lines[i]!.y));
+  } else if (el.engravingType === "icon") {
+    const icon = iconPath(el.iconId);
+    if (!icon) return;
+    const scale = Math.min(boxW, boxH) / ICON_VIEWBOX;
+    ctx.scale(scale, scale);
+    ctx.translate(-ICON_VIEWBOX / 2, -ICON_VIEWBOX / 2);
+    ctx.fill(icon);
   } else {
     const art = opts.artworks.get(el.id);
     if (!art) return;

@@ -11,6 +11,7 @@ src/features/
                 renderer de máscaras em canvas, store persistida (Zustand), carregamento de fontes.
   viewer/       Viewer 3D reutilizável (R3F) + prévia 2D. Consome a superfície de gravação; não conhece o editor.
   lab/          Página técnica (/lab/[modelo]).
+  editor/       Lista e editor de gravações (texto, ícone, imagem), seletor de fontes, galeria de ícones.
   journey/      Jornada do cliente (/personalizar/[modelo]), etapa de acessórios, aprovação e arquivos.
   kiosk/        Modo quiosque: aviso de inatividade e limpeza da sessão do cliente.
 ```
@@ -23,7 +24,7 @@ o viewer 3D os usa como texturas, e a prévia 2D os projeta sobre a silhueta. A 
 
 Definido em `src/features/engraving/schema.ts`. Nível da garrafa: `schemaVersion`, `productId`, `variantId`, `color`,
 `engravingMaterial`, `approvalStatus`, `elements[]` (máx. 8 no schema; o produto limita a 4). Cada elemento:
-`id`, `engravingType` (`text` | `image`), `text`, `fontId`, `artworkId`, `artwork {threshold, contrast, invert}`,
+`id`, `engravingType` (`text` | `image` | `icon`), `text` (até 3 linhas separadas por quebra de linha), `fontId`, `artworkId`, `iconId`, `artwork {threshold, contrast, invert}`,
 `widthMm`, `heightMm`, `position {xMm, yMm}`, `rotation`. Configurações v1 (um elemento) são migradas automaticamente.
 
 - x é periódico na volta (`wrapX`): posições são normalizadas e colisões testam as cópias deslocadas de ±1 volta.

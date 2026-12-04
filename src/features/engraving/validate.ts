@@ -10,7 +10,8 @@ import {
   wrapCoordinate,
   type OrientedBox,
 } from "./geometry";
-import type { EngravingConfig, EngravingElement } from "./schema";
+import { getIcon } from "./icons";
+import { textLines, type EngravingConfig, type EngravingElement } from "./schema";
 
 export type IssueCode =
   | "UNKNOWN_PRODUCT"
@@ -21,6 +22,7 @@ export type IssueCode =
   | "TEXT_TOO_LONG"
   | "UNKNOWN_FONT"
   | "ARTWORK_MISSING"
+  | "UNKNOWN_ICON"
   | "OUT_OF_AREA"
   | "PROTECTED_ZONE"
   | "TOO_SMALL"
@@ -48,9 +50,16 @@ export function surfacePeriod(product: ProductDefinition): number | null {
   return product.engraving.wrapX ? product.engraving.area.xMax - product.engraving.area.xMin : null;
 }
 
-/** Rótulo curto para mensagens: "Nome “Marina”" ou "Imagem". */
+/** Rótulo curto para mensagens: "Texto “Marina”", "Ícone Coração" ou "Imagem". */
 export function elementLabel(el: EngravingElement): string {
-  return el.engravingType === "text" ? `Texto “${el.text.trim() || "vazio"}”` : "Imagem";
+  if (el.engravingType === "text") return `Texto “${textLines(el.text).join(" / ") || "vazio"}”`;
+  if (el.engravingType === "icon") return `Ícone ${getIcon(el.iconId)?.label ?? ""}`.trim();
+  return "Imagem";
+}
+
+/** Altura aproximada de cada linha de texto (a caixa é dividida entre as linhas). */
+export function letterHeightMm(el: Pick<EngravingElement, "text" | "heightMm">): number {
+  return el.heightMm / Math.max(1, textLines(el.text).length);
 }
 
 function validateElement(el: EngravingElement, product: ProductDefinition, ctx: ValidationContext): EngravingIssue[] {
@@ -63,10 +72,13 @@ function validateElement(el: EngravingElement, product: ProductDefinition, ctx: 
   if (el.engravingType === "text") {
     if (el.text.trim().length === 0) add("TEXT_EMPTY", "error", "digite o texto da gravação.");
     if (Array.from(el.text).length > spec.limits.maxTextLength) add("TEXT_TOO_LONG", "error", `máximo de ${spec.limits.maxTextLength} caracteres.`);
+    if (el.text.split("\n").length > spec.limits.maxTextLines) add("TEXT_TOO_LONG", "error", `máximo de ${spec.limits.maxTextLines} linhas.`);
     const font = getFont(el.fontId);
     if (!font) add("UNKNOWN_FONT", "error", "fonte não aprovada.");
-    else if (el.heightMm < font.minHeightMm)
+    else if (letterHeightMm(el) < font.minHeightMm)
       add("TEXT_SMALL", "warning", `letras abaixo de ${font.minHeightMm} mm podem perder definição em ${font.label}.`);
+  } else if (el.engravingType === "icon") {
+    if (!getIcon(el.iconId)) add("UNKNOWN_ICON", "error", "ícone não disponível.");
   } else if (!el.artworkId || (ctx.hasArtwork && !ctx.hasArtwork(el.artworkId))) {
     add("ARTWORK_MISSING", "error", "a imagem não está disponível; envie novamente.");
   }

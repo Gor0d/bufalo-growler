@@ -153,7 +153,7 @@ export function createTermica(s: TermicaSpec): ProductDefinition {
       logoMark: "badge",
       logoEtched: true,
       defaultName: "left-of-logo",
-      limits: { minTextHeightMm: 5, maxTextLength: 24, minBoxMm: 5, maxElements: 4 },
+      limits: { minTextHeightMm: 5, maxTextLength: 40, maxTextLines: 3, minBoxMm: 5, maxElements: 4 },
     },
     defaultFontId: "britannic-bold",
   };

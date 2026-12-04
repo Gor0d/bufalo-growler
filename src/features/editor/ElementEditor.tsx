@@ -3,13 +3,15 @@
 import { RangeField, Segmented, TextButton, Toggle } from "@/components/ui";
 import { ARTWORK_LIMITS } from "@/features/artwork/process";
 import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
-import { ENGRAVING_FONTS } from "@/features/engraving/fonts";
-import type { EngravingElement } from "@/features/engraving/schema";
+import { useState } from "react";
+import { ENGRAVING_FONTS, FONT_CATEGORIES, getFont, type FontCategoryId } from "@/features/engraving/fonts";
+import { textLines, type EngravingElement } from "@/features/engraving/schema";
 import { useEngravingStore } from "@/features/engraving/store";
 import { useFontStatus } from "@/features/engraving/useFontStatus";
 import { useProduct } from "@/features/engraving/useProduct";
 import { useViewerStore } from "@/features/viewer/viewerStore";
 import { ArtworkThumb } from "./ElementList";
+import { IconGallery } from "./IconGallery";
 import { arcToDegrees, degreesToArc, sideLabel } from "./surfaceLabels";
 
 export function ElementEditor({ el, artworks }: { el: EngravingElement; artworks: ArtworkMasks }) {
@@ -26,7 +28,7 @@ export function ElementEditor({ el, artworks }: { el: EngravingElement; artworks
 
   return (
     <div className="space-y-5" data-testid="element-editor">
-      {el.engravingType === "text" ? <TextFields el={el} /> : <ImageFields el={el} artworks={artworks} />}
+      {el.engravingType === "text" ? <TextFields el={el} /> : el.engravingType === "icon" ? <IconFields el={el} /> : <ImageFields el={el} artworks={artworks} />}
 
       <div className="space-y-4">
         <Segmented
@@ -42,11 +44,22 @@ export function ElementEditor({ el, artworks }: { el: EngravingElement; artworks
         <RangeField label="Rotação fina" value={el.rotation} min={-180} max={180} step={1} unit="°" onChange={(v) => update(el.id, { rotation: v })} testId="rotation" />
         {el.engravingType === "text" ? (
           <>
-            <RangeField label="Altura das letras" value={el.heightMm} min={limits.minBoxMm} max={26} onChange={(v) => update(el.id, { heightMm: v })} testId="height-mm" />
+            <RangeField
+              label={textLines(el.text).length > 1 ? "Altura do bloco de texto" : "Altura das letras"}
+              value={el.heightMm}
+              min={limits.minBoxMm}
+              max={60} onChange={(v) => update(el.id, { heightMm: v })} testId="height-mm" />
             <RangeField label="Comprimento máximo" value={el.widthMm} min={15} max={150} onChange={(v) => update(el.id, { widthMm: v })} testId="width-mm" />
           </>
         ) : (
-          <RangeField label="Largura" value={el.widthMm} min={10} max={120} onChange={(v) => resizeImage(el.id, v)} testId="image-width" />
+          <RangeField
+            label={el.engravingType === "icon" ? "Tamanho" : "Largura"}
+            value={el.widthMm}
+            min={el.engravingType === "icon" ? 8 : 10}
+            max={el.engravingType === "icon" ? 60 : 120}
+            onChange={(v) => resizeImage(el.id, v)}
+            testId="image-width"
+          />
         )}
         <RangeField
           label={`Posição na volta · ${sideLabel(deg)}`}
@@ -77,6 +90,10 @@ function TextFields({ el }: { el: EngravingElement }) {
   const fontStatus = useFontStatus(el.fontId);
   const product = useProduct();
   const limits = product.engraving.limits;
+  const current = getFont(el.fontId);
+  const [category, setCategory] = useState<FontCategoryId>(current?.category ?? FONT_CATEGORIES[0].id);
+  const sample = textLines(el.text)[0]?.trim();
+  const lineCount = el.text.split("\n").length;
   return (
     <>
       <div>
@@ -88,25 +105,47 @@ function TextFields({ el }: { el: EngravingElement }) {
             {Array.from(el.text).length}/{limits.maxTextLength}
           </span>
         </div>
-        <input
+        <textarea
           id={`text-${el.id}`}
-          type="text"
           value={el.text}
+          rows={Math.min(limits.maxTextLines, Math.max(1, lineCount))}
           maxLength={limits.maxTextLength}
           onChange={(e) => update(el.id, { text: e.target.value })}
           autoComplete="off"
           spellCheck={false}
           placeholder="Nome ou frase curta"
+          aria-describedby={`text-hint-${el.id}`}
           data-testid="engraving-text"
-          className="mt-1.5 w-full rounded-md border border-line bg-white/60 px-3 py-2.5 text-base outline-none placeholder:text-ink-muted/70 focus:border-ink"
+          className="mt-1.5 block w-full resize-none rounded-md border border-line bg-white/60 px-3 py-2.5 text-base leading-snug outline-none placeholder:text-ink-muted/70 focus:border-ink"
         />
+        <p id={`text-hint-${el.id}`} className="mt-1 text-2xs text-ink-muted">
+          Enter quebra a linha (até {limits.maxTextLines}): nome em cima, data ou frase embaixo.
+        </p>
       </div>
       <fieldset>
-        <legend className="mb-1.5 text-sm">Fonte</legend>
-        <ul className="divide-y divide-line rounded-md border border-line">
-          {ENGRAVING_FONTS.map((f) => (
+        <legend className="mb-1.5 text-sm">
+          Fonte <span className="text-ink-muted">· {current?.label}</span>
+        </legend>
+        <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1" role="group" aria-label="Estilo de fonte">
+          {FONT_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={c.id === category}
+              onClick={() => setCategory(c.id)}
+              data-testid={`font-category-${c.id}`}
+              className={`shrink-0 rounded-full border px-3 py-1 text-2xs transition-colors focus-visible:outline-2 focus-visible:outline-ink/40 ${
+                c.id === category ? "border-ink bg-ink text-paper" : "border-line hover:border-ink/40"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <ul className="grid grid-cols-2 gap-1.5">
+          {ENGRAVING_FONTS.filter((f) => f.category === category).map((f) => (
             <li key={f.id}>
-              <label className="relative flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 has-checked:bg-ink/[0.04] has-focus-visible:ring-2 has-focus-visible:ring-ink/40">
+              <label className="flex h-full cursor-pointer flex-col justify-between gap-1 rounded-md border border-line px-3 py-2 transition-colors hover:border-ink/40 has-checked:border-ink has-checked:bg-ink/[0.04] has-focus-visible:ring-2 has-focus-visible:ring-ink/40">
                 <input
                   type="radio"
                   name={`font-${el.id}`}
@@ -117,12 +156,13 @@ function TextFields({ el }: { el: EngravingElement }) {
                   data-testid={`font-${f.id}`}
                 />
                 <span
-                  className="truncate text-lg leading-tight"
+                  className="truncate text-xl leading-tight"
                   style={{ fontFamily: `"${f.family}"${f.fallbackFamily ? `, "${f.fallbackFamily}"` : ""}`, fontWeight: f.weight }}
+                  aria-hidden
                 >
-                  {el.text.trim() || f.label}
+                  {sample || "Aa Bb Cc"}
                 </span>
-                <span className="shrink-0 text-2xs text-ink-muted peer-checked:text-ink">
+                <span className="truncate text-2xs text-ink-muted peer-checked:text-ink">
                   {f.label}
                   {f.id === product.defaultFontId ? " · padrão" : ""}
                 </span>
@@ -130,6 +170,7 @@ function TextFields({ el }: { el: EngravingElement }) {
             </li>
           ))}
         </ul>
+        {current?.note && !current.licensed && <p className="mt-2 text-2xs text-ink-muted">{current.note}</p>}
         {fontStatus?.usingFallback && (
           <p className="mt-2 text-2xs text-warn" data-testid="font-fallback-note">
             Britannic Bold não está instalada neste dispositivo: a prévia usa Archivo Black como aproximação. A produção usa a fonte
@@ -138,6 +179,16 @@ function TextFields({ el }: { el: EngravingElement }) {
         )}
       </fieldset>
     </>
+  );
+}
+
+function IconFields({ el }: { el: EngravingElement }) {
+  const update = useEngravingStore((s) => s.updateElement);
+  return (
+    <div>
+      <p className="mb-2 text-sm">Trocar ícone</p>
+      <IconGallery selectedId={el.iconId} onPick={(iconId) => update(el.id, { iconId })} />
+    </div>
   );
 }
 

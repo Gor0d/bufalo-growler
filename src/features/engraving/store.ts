@@ -5,15 +5,25 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { accessoriesFor, getAccessory } from "@/features/product/accessories";
 import { DEFAULT_PRODUCT_ID, findProduct, getProduct, getVariant } from "@/features/product/catalog";
 import type { ProductDefinition } from "@/features/product/types";
-import { createDefaultConfig, createImageElement, createTextElement, defaultImagePlacement, defaultTextPlacement } from "./defaults";
-import { parseEngravingConfig, sanitizeEngravingText, type EngravingConfig, type EngravingElement, type EngravingMaterial } from "./schema";
-import { clampIntoArea } from "./validate";
+import {
+  createDefaultConfig,
+  createIconElement,
+  createImageElement,
+  createTextElement,
+  defaultIconPlacement,
+  defaultImagePlacement,
+  defaultTextPlacement,
+} from "./defaults";
+import { getIcon } from "./icons";
+import { parseEngravingConfig, sanitizeEngravingText, textLines, type EngravingConfig, type EngravingElement, type EngravingMaterial } from "./schema";
+import { boundsOf, boxCorners, boxOverlapsRectPeriodic } from "./geometry";
+import { artBox, clampIntoArea, surfacePeriod } from "./validate";
 
 const HISTORY_LIMIT = 60;
 /** Edições do mesmo tipo dentro desta janela viram um passo só no desfazer (ex.: arrastar um slider). */
 const COALESCE_MS = 700;
 
-export type ElementPatch = Partial<Pick<EngravingElement, "text" | "fontId" | "widthMm" | "heightMm" | "rotation" | "artwork">> & {
+export type ElementPatch = Partial<Pick<EngravingElement, "text" | "fontId" | "iconId" | "widthMm" | "heightMm" | "rotation" | "artwork">> & {
   position?: Partial<EngravingElement["position"]>;
 };
 
@@ -36,6 +46,7 @@ export interface EngravingState {
   setMaterial: (material: EngravingMaterial) => void;
   addText: () => string | null;
   addImage: (artwork: { id: string; aspect: number; invert?: boolean }) => string | null;
+  addIcon: (iconId: string) => string | null;
   updateElement: (id: string, patch: ElementPatch) => void;
   /** Mantém proporção de imagens: muda a largura e recalcula a altura. */
   resizeImage: (id: string, widthMm: number) => void;
@@ -56,6 +67,24 @@ function productOf(config: EngravingConfig): ProductDefinition {
   return findProduct(config.productId) ?? getProduct(DEFAULT_PRODUCT_ID);
 }
 
+/**
+ * Quando a caixa cresce sozinha (nova linha), afasta-a das zonas protegidas que ela não tocava antes,
+ * para o lado em que já estava (ex.: nome à esquerda do logo cresce para a esquerda).
+ */
+function awayFromProtected(before: EngravingElement, next: EngravingElement, product: ProductDefinition): EngravingElement["position"] {
+  const period = surfacePeriod(product);
+  let position = next.position;
+  for (const zone of product.engraving.protectedZones) {
+    const box = artBox({ ...next, position });
+    if (boxOverlapsRectPeriodic(artBox(before), zone, period) || !boxOverlapsRectPeriodic(box, zone, period)) continue;
+    const b = boundsOf(boxCorners(box));
+    const left = before.position.xMm < (zone.xMin + zone.xMax) / 2;
+    const dx = left ? zone.xMin - 0.5 - b.xMax : zone.xMax + 0.5 - b.xMin;
+    position = { ...position, xMm: Math.round((position.xMm + dx) * 10) / 10 };
+  }
+  return position;
+}
+
 function applyPatch(el: EngravingElement, patch: ElementPatch, product: ProductDefinition): EngravingElement {
   const next: EngravingElement = {
     ...el,
@@ -63,7 +92,17 @@ function applyPatch(el: EngravingElement, patch: ElementPatch, product: ProductD
     position: { ...el.position, ...patch.position },
     artwork: { ...el.artwork, ...patch.artwork },
   };
-  if (patch.text !== undefined) next.text = sanitizeEngravingText(patch.text, product.engraving.limits.maxTextLength);
+  if (patch.text !== undefined) {
+    next.text = sanitizeEngravingText(patch.text, product.engraving.limits.maxTextLength, product.engraving.limits.maxTextLines);
+    // Nova linha: a caixa cresce na mesma proporção para as letras não encolherem (e encolhe ao apagar a linha).
+    const before = Math.max(1, textLines(el.text).length);
+    const after = Math.max(1, textLines(next.text).length);
+    if (patch.heightMm === undefined && after !== before) {
+      next.heightMm = Math.round(Math.min(60, (el.heightMm * after) / before) * 10) / 10;
+      next.position = awayFromProtected(el, next, product);
+    }
+  }
+  if (patch.iconId !== undefined && !getIcon(patch.iconId)) next.iconId = el.iconId;
   if (patch.rotation !== undefined) next.rotation = Math.max(-180, Math.min(180, patch.rotation));
   return { ...next, position: clampIntoArea(next, product) };
 }
@@ -146,6 +185,12 @@ export const useEngravingStore = create<EngravingState>()(
           commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
           return el.id;
         },
+        addIcon: (iconId) => {
+          if (!canAdd() || !getIcon(iconId)) return null;
+          const el = createIconElement(product(), iconId, get().config.elements);
+          commit({ ...get().config, elements: [...get().config.elements, el] }, `add:${el.id}`, { selectedId: el.id });
+          return el.id;
+        },
         updateElement: (id, patch) => {
           const key = `${id}:${Object.keys(patch).sort().join(",")}`;
           commit(mapElement(id, (el) => applyPatch(el, patch, product())), key);
@@ -165,7 +210,11 @@ export const useEngravingStore = create<EngravingState>()(
           const el = get().config.elements.find((e) => e.id === id);
           if (!el) return;
           const placement =
-            el.engravingType === "text" ? defaultTextPlacement(product()) : defaultImagePlacement(product(), el.heightMm / el.widthMm);
+            el.engravingType === "text"
+              ? defaultTextPlacement(product())
+              : el.engravingType === "icon"
+                ? defaultIconPlacement(product())
+                : defaultImagePlacement(product(), el.heightMm / el.widthMm);
           commit(mapElement(id, (e) => ({ ...e, ...placement })), `reset:${id}`);
         },
         undo: () => {

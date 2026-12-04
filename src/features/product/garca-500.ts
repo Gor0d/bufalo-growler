@@ -120,7 +120,7 @@ export const GARCA_500: ProductDefinition = {
     logoMark: "script",
     logoEtched: false,
     defaultName: "above-logo",
-    limits: { minTextHeightMm: 5, maxTextLength: 24, minBoxMm: 5, maxElements: 4 },
+    limits: { minTextHeightMm: 5, maxTextLength: 40, maxTextLines: 3, minBoxMm: 5, maxElements: 4 },
   },
   defaultFontId: "britannic-bold",
 };

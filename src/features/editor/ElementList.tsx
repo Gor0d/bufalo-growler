@@ -5,11 +5,13 @@ import { importArtworkFile } from "@/features/artwork/importArtwork";
 import type { UploadProblem } from "@/features/artwork/process";
 import type { ArtworkMasks } from "@/features/artwork/useArtworkMasks";
 import { getFont } from "@/features/engraving/fonts";
-import type { EngravingElement } from "@/features/engraving/schema";
+import { getIcon } from "@/features/engraving/icons";
+import { textLines, type EngravingElement } from "@/features/engraving/schema";
 import { useEngravingStore } from "@/features/engraving/store";
 import type { EngravingIssue } from "@/features/engraving/validate";
 import { useProduct } from "@/features/engraving/useProduct";
 import { useViewerStore } from "@/features/viewer/viewerStore";
+import { IconGallery, IconGlyph } from "./IconGallery";
 import { arcToDegrees, sideLabel } from "./surfaceLabels";
 
 /** Miniatura da máscara monocromática (o que será gravado). */
@@ -35,6 +37,8 @@ export function ElementList({ artworks, issues }: { artworks: ArtworkMasks; issu
   const select = useEngravingStore((s) => s.select);
   const addText = useEngravingStore((s) => s.addText);
   const addImage = useEngravingStore((s) => s.addImage);
+  const addIcon = useEngravingStore((s) => s.addIcon);
+  const [showIcons, setShowIcons] = useState(false);
   const removeElement = useEngravingStore((s) => s.removeElement);
   const focusOn = useViewerStore((s) => s.focusOn);
   const [uploading, setUploading] = useState(false);
@@ -88,22 +92,34 @@ export function ElementList({ artworks, issues }: { artworks: ArtworkMasks; issu
           ))}
         </ul>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         <button
           type="button"
           disabled={full}
           onClick={() => focusElement(addText())}
           data-testid="add-text"
-          className="rounded-md border border-line px-3 py-2.5 text-sm transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ink/40"
+          className="rounded-md border border-line px-2 py-2.5 text-sm transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ink/40"
         >
-          + Nome ou frase
+          + Texto
+        </button>
+        <button
+          type="button"
+          disabled={full}
+          onClick={() => setShowIcons((v) => !v)}
+          aria-expanded={showIcons}
+          data-testid="add-icon"
+          className={`rounded-md border px-2 py-2.5 text-sm transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ink/40 ${
+            showIcons ? "border-ink" : "border-line"
+          }`}
+        >
+          + Ícone
         </button>
         <label
           className={`relative rounded-md border border-line px-3 py-2.5 text-center text-sm transition-colors has-focus-visible:outline-2 has-focus-visible:outline-ink/40 ${
             full || uploading ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:border-ink"
           }`}
         >
-          {uploading ? "Processando…" : "+ Logo ou imagem"}
+          {uploading ? "Processando…" : "+ Imagem"}
           <input
             type="file"
             accept="image/png,image/jpeg"
@@ -114,8 +130,18 @@ export function ElementList({ artworks, issues }: { artworks: ArtworkMasks; issu
           />
         </label>
       </div>
+      {showIcons && !full && (
+        <div className="mt-3 rounded-md border border-line p-3">
+          <IconGallery
+            onPick={(id) => {
+              setShowIcons(false);
+              focusElement(addIcon(id));
+            }}
+          />
+        </div>
+      )}
       <p className="mt-2 text-2xs text-ink-muted">
-        PNG ou JPEG até 10 MB, mínimo 200 px. A imagem é convertida para preto e branco; o arquivo original fica guardado sem
+        Imagem: PNG ou JPEG até 10 MB, mínimo 200 px. A imagem é convertida para preto e branco; o arquivo original fica guardado sem
         alteração. Até {product.engraving.limits.maxElements} gravações por garrafa.
       </p>
       <div aria-live="polite" data-testid="upload-problems">
@@ -148,7 +174,12 @@ function ElementRow({
 }) {
   const font = getFont(el.fontId);
   const deg = arcToDegrees(el.position.xMm, circumference);
-  const title = el.engravingType === "text" ? el.text.trim() || "Texto vazio" : "Logo / imagem";
+  const title =
+    el.engravingType === "text"
+      ? textLines(el.text).join(" / ") || "Texto vazio"
+      : el.engravingType === "icon"
+        ? `Ícone · ${getIcon(el.iconId)?.label ?? "?"}`
+        : "Logo / imagem";
   return (
     <li className={`flex items-center gap-3 px-3 py-2 ${selected ? "bg-ink/[0.04]" : ""}`} data-testid={`element-${el.engravingType}`}>
       <button
@@ -164,6 +195,10 @@ function ElementRow({
             style={{ fontFamily: font ? `"${font.family}"${font.fallbackFamily ? `, "${font.fallbackFamily}"` : ""}` : undefined }}
           >
             Aa
+          </span>
+        ) : el.engravingType === "icon" ? (
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-ink text-paper">
+            <IconGlyph id={el.iconId} className="h-5 w-5" />
           </span>
         ) : (
           <ArtworkThumb mask={mask} className="h-9 w-9 shrink-0 rounded" />

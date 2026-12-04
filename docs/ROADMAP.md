@@ -63,6 +63,11 @@ protocolo `SIM-…` local, sem pedido nem pagamento. Pronto para publicação na
 | Rebaixar a resolução quando o giro fica lento (> 45 ms/quadro) | ✅ | código; sem E2E dedicado |
 | Modo quiosque: sem downloads, aviso de inatividade e limpeza da sessão do cliente | ✅ | E2E "quiosque…" |
 
+| Texto em até 3 linhas (Enter), 40 caracteres | ✅ | `text-icons.test.ts`, E2E |
+| 20 fontes OFL em 4 estilos, prévia com o texto do cliente | ✅ | E2E, screenshots |
+| Galeria de 80 ícones em 8 categorias, gravados em uma cor | ✅ | `text-icons.test.ts`, E2E |
+| Adesivos coloridos | ⬜ | dependem de impressão UV na Búfalo (D-019) |
+
 Limitações: a qualidade "leve" foi testada em SwiftShader e numa GeForce G210; falta conferir no totem real da
 loja e em celulares Android de entrada. Medidas das partes das térmicas são estimadas (`PRODUCT-TERMICAS.md`).
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const ENGRAVING_SCHEMA_VERSION = 2 as const;
 
-export const elementTypeSchema = z.enum(["text", "image"]);
+export const elementTypeSchema = z.enum(["text", "image", "icon"]);
 export const engravingMaterialSchema = z.enum(["steel", "darkened"]);
 export const approvalStatusSchema = z.enum(["draft", "in_review", "approved", "rejected"]);
 
@@ -31,6 +31,8 @@ export const engravingElementSchema = z.object({
   text: z.string().max(64),
   fontId: z.string().min(1),
   artworkId: z.string().min(1).max(64).nullable(),
+  /** Ícone da galeria (engravingType "icon"). Opcional para aceitar configurações salvas antes dos ícones. */
+  iconId: z.string().min(1).max(64).nullable().default(null),
   artwork: artworkSettingsSchema,
   widthMm: finiteMm.positive().max(250),
   heightMm: finiteMm.positive().max(250),
@@ -97,6 +99,7 @@ export function migrateV1(v1: z.infer<typeof legacyV1Schema>): EngravingConfig {
             text: v1.text,
             fontId: v1.fontId,
             artworkId: v1.artworkId,
+            iconId: null,
             artwork: DEFAULT_ARTWORK_SETTINGS,
             widthMm: v1.widthMm,
             heightMm: v1.heightMm,
@@ -116,14 +119,28 @@ export function migrateV1(v1: z.infer<typeof legacyV1Schema>): EngravingConfig {
   };
 }
 
-/** Remove caracteres de controle e espaços repetidos; mantém letras acentuadas, números e pontuação comum. */
-export function sanitizeEngravingText(input: string, maxLength: number): string {
-  const cleaned = input
+/**
+ * Remove caracteres de controle e espaços repetidos; mantém letras acentuadas, números, pontuação comum
+ * e quebras de linha (no máximo `maxLines` linhas). O limite de caracteres conta as quebras.
+ */
+export function sanitizeEngravingText(input: string, maxLength: number, maxLines = 1): string {
+  const lines = input
     .normalize("NFC")
-    .replace(/[^\p{L}\p{N} .,'&!?@#+\-:/()]/gu, "")
-    .replace(/\s+/g, " ")
-    .trimStart();
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/[^\p{L}\p{N} .,'&!?@#+\-:/()]/gu, "")
+        .replace(/\s+/g, " ")
+        .trimStart(),
+    );
+  const cleaned = lines.slice(0, Math.max(1, maxLines)).join("\n").replace(/^\n+/, "");
   return Array.from(cleaned).slice(0, maxLength).join("");
+}
+
+/** Linhas do texto, sem as vazias. */
+export function textLines(text: string): string[] {
+  return text.split("\n").filter((l) => l.trim().length > 0);
 }
 
 /** Aceita a versão atual ou migra a anterior; qualquer outra coisa é descartada. */

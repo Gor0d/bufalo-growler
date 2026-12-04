@@ -82,3 +82,17 @@ copiada da loja e mostrados como tal; nada é enviado ao carrinho. A base que co
 No totem, o próximo cliente não pode ver o nome nem a imagem do anterior. Após inatividade, o app apaga store,
 `localStorage` e IndexedDB e volta ao início. Downloads ficam escondidos porque o arquivo iria para o totem.
 
+## D-019 · Ícones gravados em vez de adesivos coloridos (2026-12-04)
+Referência do cliente: personalizador da Owala no Empório da Garrafa (fontes, ícones, adesivos). A Búfalo grava a
+laser, que só remove a pintura: tudo sai em uma cor. Por isso a galeria tem ícones monocromáticos preenchidos
+(Phosphor, MIT, 80 escolhidos em 8 categorias), gerados para `engraving/icons.ts` por `scripts/gen-icons.py`; o
+navegador só recebe caminhos vetoriais nossos, nunca arquivos SVG. Adesivos coloridos dependem de a Búfalo ter
+impressão UV, ainda a confirmar.
+
+## D-020 · Mais fontes, só abertas, e texto em até 3 linhas
+20 fontes em 4 estilos (Modernas, Cursivas, Manuscritas, Clássicas). Todas OFL via Fontsource, exceto a Britannic
+(licenciada, não embarcada; ver D-004). Só o subconjunto latino é importado e o arquivo da fonte baixa quando ela
+aparece na tela, o que importa nos celulares fracos. Cada fonte tem uma altura mínima estimada para traços finos.
+Texto: até 40 caracteres e 3 linhas, todas do mesmo tamanho. Uma linha nova aumenta a caixa na mesma proporção e,
+se ela invadir o logo, a afasta para o lado em que já estava.
+

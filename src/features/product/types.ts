@@ -80,6 +80,8 @@ export interface EngravingSpec {
   limits: {
     minTextHeightMm: number;
     maxTextLength: number;
+    /** Linhas por texto (Enter quebra a linha). */
+    maxTextLines: number;
     minBoxMm: number;
     maxElements: number;
   };

@@ -40,3 +40,39 @@ export function fitTextToBox(m: InkMetrics, boxWidth: number, boxHeight: number)
     inkHeight: inkH * scale,
   };
 }
+
+/** Distância entre linhas de base, em múltiplos do tamanho da fonte. */
+export const LINE_SPACING = 1.12;
+
+export interface FittedBlock {
+  fontSize: number;
+  /** Ponto de ancoragem de cada linha (textAlign center / baseline alphabetic), relativo ao centro da caixa. */
+  lines: Array<{ x: number; y: number }>;
+  inkWidth: number;
+  inkHeight: number;
+}
+
+/**
+ * Várias linhas centralizadas, com uma única escala (todas do mesmo tamanho), ajustadas à caixa sem esticar.
+ * Com uma linha só, dá o mesmo resultado que `fitTextToBox`.
+ */
+export function fitTextBlock(lines: InkMetrics[], boxWidth: number, boxHeight: number, spacing = LINE_SPACING): FittedBlock {
+  const empty: FittedBlock = { fontSize: 0, lines: [], inkWidth: 0, inkHeight: 0 };
+  const first = lines[0];
+  if (!first || boxWidth <= 0 || boxHeight <= 0) return empty;
+  const ref = first.referenceSize;
+  const baselines = lines.map((_, i) => i * ref * spacing);
+  const top = Math.min(...lines.map((m, i) => baselines[i]! - m.ascent));
+  const bottom = Math.max(...lines.map((m, i) => baselines[i]! + m.descent));
+  const width = Math.max(...lines.map((m) => m.width));
+  const height = bottom - top;
+  if (width <= 0 || height <= 0) return empty;
+  const scale = Math.min(boxWidth / width, boxHeight / height);
+  const mid = (top + bottom) / 2;
+  return {
+    fontSize: ref * scale,
+    lines: lines.map((m, i) => ({ x: -m.centerOffsetX * scale, y: (baselines[i]! - mid) * scale })),
+    inkWidth: width * scale,
+    inkHeight: height * scale,
+  };
+}
